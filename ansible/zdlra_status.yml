@@ -5,6 +5,9 @@
 #   ansible-playbook zdlra_status.yml -e zdlra=zdlra01 -e zdlra_run_id=<id>
 #   ansible-playbook zdlra_status.yml -e zdlra=zdlra01 -e zdlra_run_id=<id> -e show=report
 
+- name: Check the appliance first
+  ansible.builtin.import_playbook: check_appliance.yml
+
 - name: Status of a ZDLRA patch run
   hosts: "{{ zdlra_patch_host | default((zdlra | default('no_appliance_given')) ~ '[0]') }}"
   gather_facts: false

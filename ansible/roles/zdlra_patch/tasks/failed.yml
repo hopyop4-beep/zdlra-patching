@@ -36,7 +36,7 @@
              + (['  Resume the OEM jobs:  ansible-playbook oem.yml -e zdlra=' ~ zdlra ~ ' -e oem_action=resume_jobs -e zdlra_execute=true']
                 if zdlra_cstate.jobs_suspended | default(false) else [])
              + (['  End the blackout:     ansible-playbook oem.yml -e zdlra=' ~ zdlra ~ ' -e oem_action=stop -e zdlra_execute=true']
-                if zdlra_cstate.blackout is defined and zdlra_cstate.oem_finished_at is not defined else []))
+                if zdlra_cstate.blackout is defined and zdlra_cstate.oem_finished_at | default(none) is none else []))
             if (_paused or zdlra_cstate.jobs_suspended | default(false) or zdlra_cstate.blackout is defined) and not zdlra_dry_run | default(true)
             else []) }}
 

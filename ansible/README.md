@@ -110,6 +110,18 @@ ansible-playbook zdlra_status.yml -e zdlra=zdlra01 -e zdlra_run_id=<id> -e show=
 
 The run ID is shown at the start of each run and in the status.
 
+**A name not in the inventory fails.** `-e zdlra=` must be a group in the inventory, with
+hosts. A first play on the controller (`check_appliance.yml`) checks this, so a mistyped
+name stops the run with an error and a non-zero exit, instead of matching no host and
+ending with success with nothing run. `ansible.cfg` also sets `host_pattern_mismatch = error`.
+
+**Running a finished run again does nothing.** When every phase between the blackout and
+its end (quiesce to resume) is done, or was skipped as having nothing to do, no blackout is
+started and the OEM jobs are not suspended and resumed. A blackout or suspended jobs that
+the run left behind (for example, it stopped after `resume`) are still undone at the end.
+Phases listed in `zdlra_rerun` count as not done, so they get a blackout again. With
+`--tags oem` the OEM steps always run.
+
 **Tags.** Each phase has a tag of its own (`precheck`, `quiesce`, `snapshot`,
 `ra_preinstall`, `ra_alter`, `ra_update`, `cells`, `compute`, `switches`, `admin_switches`,
 `postcheck`, `resume`, `report`, `verify`). `ra` covers the three RA phases, and `oem` the
@@ -215,4 +227,8 @@ python tests/standins/run_with_answers.py -- \
 Tested this way: a full dry run; a full real run; picking up after Ansible was killed during
 `racli update` (racli kept running and was not started again); a blocking precheck failure;
 a waiver; a declined approval; and a real run refused because its approval came from a dry
-run. `ansible-playbook --syntax-check` and `ansible-lint` pass.
+run. `ansible-playbook --syntax-check` and `ansible-lint` pass. Also (2026-11-28): an appliance name not in the inventory
+fails with a non-zero exit; running a finished run again starts no blackout and leaves the
+OEM jobs alone; rerunning one phase of a finished run with `zdlra_rerun` starts a blackout
+again and ends it; and a blackout left on by `zdlra_keep_blackout` is ended by running the
+finished run again.

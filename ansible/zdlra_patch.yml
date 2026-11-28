@@ -14,9 +14,17 @@
 # order stays the same. A phase this run already finished is skipped, so running the same
 # command again with -e zdlra_run_id=<id> carries on where it stopped (racli update resumes
 # by itself). List phases in zdlra_rerun to run them again anyway (e.g. [precheck]).
+# Once every phase is done, running it again starts no blackout and leaves the OEM jobs
+# alone, but still undoes a blackout or suspended jobs the run left behind.
+#
+# check_appliance.yml runs first: an appliance name not in the inventory fails the run,
+# rather than matching no host and ending with success.
 #
 # The play's host is the first compute node of the appliance's inventory group (the patch
 # node); the compute passes and the OEM steps are delegated from it.
+
+- name: Check the appliance first
+  ansible.builtin.import_playbook: check_appliance.yml
 
 - name: Patch a ZDLRA
   hosts: "{{ zdlra_patch_host | default((zdlra | default('no_appliance_given')) ~ '[0]') }}"
@@ -66,9 +74,37 @@
                   Run {{ zdlra_run }}'s blackout was ended and its OEM jobs resumed at
                   {{ zdlra_cstate.oem_finished_at }}, but its patching is not finished. Start a new run.
               when:
-                - zdlra_cstate.oem_finished_at is defined
+                - zdlra_cstate.oem_finished_at | default(none) is not none
                 - not zdlra_dry_run
                 - (['quiesce', 'ra_update', 'cells'] | difference(zdlra_done)) | length > 0
+
+            # Decided now, before the phases run and add to zdlra_done. A run whose every
+            # phase is done or was skipped as having nothing to do (a finished run run again)
+            # has nothing for a blackout to cover:
+            # no new blackout, and the OEM jobs are not suspended and resumed. The finish
+            # still ends a blackout or resumes jobs a run left behind (it stopped after resume).
+            - name: "OEM: is there anything for the blackout to cover?"
+              ansible.builtin.set_fact:
+                zdlra_oem_window_todo: >-
+                  {{ (['quiesce', 'snapshot', 'ra_preinstall', 'ra_alter', 'ra_update', 'cells']
+                      + (['compute'] if zdlra_compute_enabled | bool else [])
+                      + ['switches', 'admin_switches', 'postcheck', 'resume'])
+                     | difference(zdlra_skip_done) | difference(zdlra_skipped | difference(zdlra_rerun)) }}
+                zdlra_oem_left_active: >-
+                  {{ zdlra_cstate.oem_finished_at | default(none) is none
+                     and (zdlra_cstate.blackout | default('') | length > 0
+                          or zdlra_cstate.jobs_suspended | default(false) | bool) }}
+
+            - name: "OEM: nothing to cover"
+              ansible.builtin.debug:
+                msg: >-
+                  Every phase of run {{ zdlra_run }} is already done (or had nothing to do): no blackout is started and the
+                  OEM jobs are left as they are{{ '; the blackout and jobs the run left behind are undone at the end'
+                  if zdlra_oem_left_active else '' }}. List phases in zdlra_rerun to run them again with a blackout,
+                  or use oem.yml for the blackout and jobs on their own.
+              when:
+                - zdlra_oem_window_todo | length == 0
+                - "'oem' not in ansible_run_tags"
 
         - name: Phase precheck
           ansible.builtin.include_role:
@@ -84,6 +120,7 @@
         # --- Blackout and OEM jobs, after approval, before anything changes ---------
         - name: "OEM: blackout and backup jobs"
           tags: [oem]
+          when: zdlra_oem_window_todo | default(['?']) | length > 0 or 'oem' in ansible_run_tags
           block:
             - name: "OEM: starts"
               ansible.builtin.set_fact:
@@ -123,6 +160,8 @@
               vars:
                 zdlra_cstate_set:
                   blackout: "{{ oem_blackout_name }}"
+                  # A blackout started again (a phase rerun after the end) is not ended yet.
+                  oem_finished_at: null
               when: not zdlra_dry_run
 
             - name: "OEM: suspend the backup jobs"
@@ -222,7 +261,11 @@
 
         # --- Finish: OEM jobs resumed, then the blackout ended ---------------------------
         - name: "OEM: resume the backup jobs and end the blackout"
-          when: not (zdlra_keep_blackout | bool)
+          when:
+            - not (zdlra_keep_blackout | bool)
+            - >-
+              zdlra_oem_window_todo | default(['?']) | length > 0 or 'oem' in ansible_run_tags
+              or zdlra_oem_left_active | default(true) | bool
           tags: [oem]
           block:
             - name: "OEM: finishing"
