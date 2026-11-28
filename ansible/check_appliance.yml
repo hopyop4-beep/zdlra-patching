@@ -1,0 +1,33 @@
+---
+# Imported first by zdlra_patch.yml and zdlra_status.yml. Their play runs on the
+# appliance's first compute node, so an appliance name that is not in the inventory
+# matches no host: Ansible would only warn and end with success, with nothing run. This
+# play runs on the controller, so it always runs, and fails the run before that can happen.
+
+- name: Check the appliance is in the inventory
+  hosts: localhost
+  gather_facts: false
+  check_mode: false
+  # Whatever --tags or --skip-tags pick.
+  tags: [always]
+  tasks:
+    - name: Check the appliance was named, and is an inventory group with hosts
+      ansible.builtin.assert:
+        that:
+          - zdlra is defined
+          - zdlra is match('^[A-Za-z0-9][A-Za-z0-9.-]*$')
+          - zdlra in groups
+          - groups[zdlra] | length > 0
+        fail_msg: >-
+          {{ ('Appliance ' ~ zdlra ~ ' is not a group with hosts in the inventory (' ~ ansible_inventory_sources | join(', ')
+          ~ '). Its groups: ' ~ (groups | dict2items | rejectattr('key', 'in', ['all', 'ungrouped'])
+          | map(attribute='key') | join(', '))) if zdlra is defined
+          else 'Name the appliance with -e zdlra=<inventory group>, e.g. -e zdlra=zdlra01.' }}
+        quiet: true
+
+    - name: Check the patch node given is one of its hosts
+      ansible.builtin.assert:
+        that: zdlra_patch_host in groups[zdlra]
+        fail_msg: "zdlra_patch_host {{ zdlra_patch_host }} is not a host of {{ zdlra }}: {{ groups[zdlra] | join(', ') }}"
+        quiet: true
+      when: zdlra_patch_host is defined
