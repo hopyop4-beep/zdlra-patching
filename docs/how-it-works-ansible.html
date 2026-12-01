@@ -138,17 +138,18 @@ a{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-off
 
 <h2 id="s3">3. The playbooks</h2>
 <h3>zdlra_patch.yml</h3>
-<p>One play, on <code>&lt;zdlra&gt;[0]</code>, with <code>gather_facts: false</code>, <code>check_mode: false</code> and <code>any_errors_fatal: true</code>. Check mode is off on purpose: read-only commands (<code>racli status</code>, <code>imageinfo</code>, SQL queries) must give real answers in a dry run too. What changes is decided by <code>zdlra_dry_run</code> instead, which <code>--check</code> also sets.</p>
+<p>First, <code>check_appliance.yml</code> (imported, tagged <code>always</code>): a play on the controller that fails the run if <code>-e zdlra=</code> is missing, is not an inventory group with hosts, or <code>zdlra_patch_host</code> is not one of its hosts. Without it, a mistyped name would match no host, and Ansible would only warn and end with success, with nothing run. <code>ansible.cfg</code> also sets <code>host_pattern_mismatch = error</code> as a backstop.</p>
+<p>Then the patch itself: one play, on <code>&lt;zdlra&gt;[0]</code>, with <code>gather_facts: false</code>, <code>check_mode: false</code> and <code>any_errors_fatal: true</code>. Check mode is off on purpose: read-only commands (<code>racli status</code>, <code>imageinfo</code>, SQL queries) must give real answers in a dry run too. What changes is decided by <code>zdlra_dry_run</code> instead, which <code>--check</code> also sets.</p>
 <ol>
 <li><b>Setup</b> (<code>import_role ... tasks_from: setup</code>, tagged <code>always</code>). Checks the appliance was named and is an inventory group, the user is root and <code>racli</code> is there. Copies the two helpers to every compute node and checks <code>screen</code> is on each. Picks the run: <code>zdlra_run_id</code> if given (its folder must exist), otherwise a new ID from the node's clock. Creates the run folder and the controller folders, then reads the staged record, the <code>patch.conf_&lt;SR&gt;</code> it names, and the run's own records (<code>read_state.yml</code>).</li>
 <li><b>The patch</b>, one <code>block</code> with a <code>rescue</code>. Each phase is an <code>include_role ... tasks_from: run_phase</code> with <code>apply: {tags: [&lt;phase&gt;]}</code> and the condition <code>'&lt;phase&gt;' not in zdlra_skip_done</code>. <code>zdlra_skip_done</code> is the run's <code>phases_done</code> less anything listed in <code>zdlra_rerun</code>. So running the same command again carries on where it stopped.</li>
-<li><b>OEM steps</b> sit between the phases, tagged <code>oem</code>: a check before the precheck, then (after approval) blackout and jobs suspended, then at the end jobs resumed and blackout ended. A run whose OEM finish already happened is refused, unless its patching is complete.</li>
+<li><b>OEM steps</b> sit between the phases, tagged <code>oem</code>: a check before the precheck, then (after approval) blackout and jobs suspended, then at the end jobs resumed and blackout ended. A run whose OEM finish already happened is refused, unless its patching is complete. A finished run run again (every phase from quiesce to resume done, or skipped as having nothing to do, and nothing in <code>zdlra_rerun</code>) starts no blackout and leaves the OEM jobs alone; it still ends a blackout or resumes jobs the run left behind. Section 10.</li>
 <li><b>The end</b>: <code>finish.yml</code> on success, <code>failed.yml</code> in the rescue. Both are applied with tag <code>always</code>, so a run limited with <code>--tags</code> still records its outcome.</li>
 </ol>
 <h3>oem.yml</h3>
 <p>A play on localhost that takes <code>oem_action</code>: <code>targets</code>, <code>check</code>, <code>status</code>, <code>start</code>, <code>stop</code>, <code>suspend_jobs</code>, <code>resume_jobs</code> or <code>finish</code> (resume the jobs, then end the blackout). It reads <code>oem_blackout_targets</code> and <code>oem_jobs_db</code> from the appliance's inventory group. Use it to fix up OEM by hand, for example after abandoning a failed run.</p>
 <h3>zdlra_status.yml</h3>
-<p>Loads the role only for its defaults, then runs one read-only shell script on the patch node. It shows the latest run (or <code>zdlra_run_id</code>): status, done and skipped phases, the approval, and, if a detached command is running, its PID and the last lines of its log. <code>-e show=report</code> prints <code>report.txt</code>.</p>
+<p>Imports <code>check_appliance.yml</code> first, as <code>zdlra_patch.yml</code> does. Then loads the role only for its defaults, then runs one read-only shell script on the patch node. It shows the latest run (or <code>zdlra_run_id</code>): status, done and skipped phases, the approval, and, if a detached command is running, its PID and the last lines of its log. <code>-e show=report</code> prints <code>report.txt</code>.</p>
 
 <h2 id="s4">4. Inside a phase</h2>
 <p>Every phase goes through <code>run_phase.yml</code>, which makes the same checks <code>zdlra_patch.sh</code> makes around a phase, then includes <code>phase_&lt;name&gt;.yml</code>.</p>
@@ -245,6 +246,7 @@ a{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-off
 <tr><td>The wait passed <code>zdlra_wait_max_hours</code></td><td>Same as above: the command was never stopped.</td></tr>
 <tr><td>A step failed</td><td>Its result was collected, so the step runs again once you have fixed the cause. A cell patch or switch upgrade that worked is in <code>steps_done</code> and is never run again.</td></tr>
 <tr><td>A compute pass</td><td>Done passes are skipped. A patchmgr still running on the runner is waited for, a result left is used, a failed one starts again.</td></tr>
+<tr><td>Nothing: the run had finished</td><td>Every phase is skipped as done. No blackout is started and the OEM jobs are not touched. If the run left a blackout on or jobs suspended (for example with <code>zdlra_keep_blackout=true</code>), the finish undoes them.</td></tr>
 <tr><td>The blackout already exists</td><td>This run's blackout, if still on, is kept (<code>oem_blackout_reuse</code>). Jobs already suspended are not suspended again.</td></tr>
 </tbody></table>
 <p><code>zdlra_rerun=[cells]</code> runs a finished phase again anyway.</p>
@@ -262,6 +264,7 @@ a{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-off
 <ul>
 <li><b>Login</b> (<code>roles/oem/tasks/login.yml</code>): <code>emcli sync</code>, or a login with <code>vault_oem_em_password</code> under <code>no_log</code>.</li>
 <li><b>Blackout</b> (<code>blackout.yml</code>): the name is kept in <code>~/zdlra_ansible_state/&lt;appliance&gt;.blackout</code>. Before creating one it asks EM whether the recorded one is over; only a clear "ended", "stopped" or "expired" counts. It refuses while another is on. Stop retires the record with a timestamp.</li>
+<li><b>When the playbook does OEM at all</b>: before the phases run, <code>zdlra_patch.yml</code> works out <code>zdlra_oem_window_todo</code>, the phases from quiesce to resume still to do (not done, not skipped as having nothing to do, or listed in <code>zdlra_rerun</code>). If that list is empty, no blackout is started and the jobs are not suspended and resumed. The finish still runs when the run left a blackout or suspended jobs behind (<code>zdlra_oem_left_active</code>). <code>--tags oem</code> keeps the old behaviour. Starting a blackout clears <code>oem_finished_at</code>, so a blackout started again by a rerun after the end is known to be active.</li>
 <li><b>Jobs</b> (<code>jobs.yml</code>): <code>sr_jobs_new.ksh</code> only writes a script with one emcli command per job. The role finds the one script it just wrote, runs it to a <code>.log</code>, and checks each job has a "successfully" line. Missing ones are warnings, none at all is a failure.</li>
 </ul>
 
@@ -334,6 +337,7 @@ a{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-off
 <h3>Playbooks and role setup</h3>
 <div class="scroll"><table><thead><tr><th>File</th><th>What it does</th><th>Included from</th></tr></thead><tbody>
 <tr><td><code>zdlra_patch.yml</code></td><td>Sections 2 and 3.</td><td>you</td></tr>
+<tr><td><code>check_appliance.yml</code></td><td>Fails the run on an appliance or <code>zdlra_patch_host</code> not in the inventory. Section 3.</td><td><code>zdlra_patch.yml</code>, <code>zdlra_status.yml</code>, always</td></tr>
 <tr><td><code>setup.yml</code></td><td>Checks, helpers, the run, the run folder.</td><td>playbook, always</td></tr>
 <tr><td><code>read_state.yml</code></td><td>Staged record, <code>patch.conf_&lt;SR&gt;</code>, <code>phases_done</code>, <code>steps_done</code>, <code>resumed_at</code>, switch type.</td><td>setup, compute, verify</td></tr>
 <tr><td><code>controller_state.yml</code></td><td>Reads or updates the JSON on the jump server.</td><td>playbook, compute, failed</td></tr>
