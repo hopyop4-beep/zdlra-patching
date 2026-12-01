@@ -283,7 +283,7 @@ function taskCard(f, t) {
   let h = `<div class="card task"><b>${t.kind === "function" ? "Inside the function " : t.kind === "heredoc" ? "Inside the here-document " : t.module === "block" ? "Inside the block " : "Part of the task "}“${esc(t.name || "(no name)")}”</b>`;
   h += `<p class="where">${where(cur.file, t.start, "lines " + (t.start + 1) + "–" + (t.end + 1))}</p>`;
   if (chain.length) h += `<p class="help">Inside: ${chain.map(c => where(cur.file, c.start, "“" + (c.name || c.module) + "”")).join(" › ")}</p>`;
-  if (t.purpose) h += `<p class="purpose"><span class="help">What this ${t.module === "block" ? "block" : "task"} is for:</span> ${md(t.purpose)}</p>`;
+  if (t.purpose) h += `<p class="purpose"><span class="help">What this ${t.kind === "function" || t.module === "def" ? "function" : t.module === "block" ? "block" : "task"} is for:</span> ${md(t.purpose)}</p>`;
   if (t.role_purpose) h += `<p class="purpose"><span class="help">The role “${esc(t.role)}” it runs:</span> ${md(t.role_purpose)}</p>`;
   for (const c of chain.slice().reverse()) if (c.purpose) h += `<p class="help">The ${c.module === "block" ? "block" : "task"} “${esc(c.name)}” it is in: ${md(c.purpose)}</p>`;
   if (t.comment) h += `<div class="doc">${esc(t.comment)}</div>`;

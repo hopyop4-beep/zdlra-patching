@@ -42,7 +42,7 @@ It needs Python 3.6+ and PyYAML (which Ansible already installs), and writes
 | `viewer.html` | The page itself (layout and script); `build.py` puts the data into it. |
 | `page.py` | Puts the data into `viewer.html` for each build: standalone (no Claude) or trainer (Ask Claude). |
 | `line_notes.py` | The hand-written "What this line does" notes, for both pages. Each note is keyed by a piece of the line's text, so it survives lines moving; the build warns about a note whose line is gone. |
-| `task_notes.py` | What each role, file, play and task is for ("The bigger picture"). Tasks are keyed by their name; the build warns about an entry whose file, play or task is gone. |
+| `task_notes.py` | What each role, file, play, task and shell or Python function is for ("The bigger picture"); used by both pages. Tasks are keyed by their name; the build warns about an entry whose file, play or task is gone. |
 | `var_notes.py` | The "What it is for" notes for variables (Ansible variables, and the shell scripts' global settings), for both pages. The build warns about a note whose variable is gone. |
 
 The "what this does in the script" side comes from the repo itself: task names, the
