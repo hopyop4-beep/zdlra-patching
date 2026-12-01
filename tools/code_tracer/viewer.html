@@ -38,7 +38,7 @@ header h1{font-size:15px;margin:0;white-space:nowrap}header .rev{font:12px var(-
 #explain .snip{font:12.5px/1.5 var(--mono);background:var(--code);border:1px solid var(--line);border-radius:6px;padding:6px 10px;white-space:pre-wrap;word-break:break-word;margin-top:14px}
 .card{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:8px 12px;margin:0 0 8px;background:var(--panel)}
 .card b{display:block;font-size:13.5px}.card p{margin:3px 0 0;font-size:13.5px}.card .doc{white-space:pre-wrap;font-size:13px;color:var(--ink);background:var(--soft);border-radius:4px;padding:5px 8px;margin-top:5px}
-.card.plain{border-left-color:#c08a00}.card.explain{border-left-color:#1d7a4a}.card .purpose{background:var(--soft);border-radius:4px;padding:4px 8px;margin-top:5px}.card.explain p{margin:0}
+.card.plain{border-left-color:#c08a00}.card.purposec{border-left-color:#1d7a4a}.card.purposec p{margin:4px 0 0}.card.explain{border-left-color:#1d7a4a}.card .purpose{background:var(--soft);border-radius:4px;padding:4px 8px;margin-top:5px}.card.explain p{margin:0}
 .L .n.x{color:var(--accent);font-weight:600}.L .n.x::before{content:"\25CF ";font-size:9px;vertical-align:1px}.card.plain p{margin:0 0 5px}.card.plain p:last-child{margin-bottom:0}.card code,.card.plain code{font:12.5px var(--mono);background:var(--soft);border-radius:3px;padding:0 3px}
 .calls{margin:4px 0 0;padding-left:18px}.calls li{font-size:13px;margin:2px 0}.calls .how{color:var(--muted);font-size:12px}
 .card.task{border-left-color:#2f6b3a}.card.conn{border-left-color:#7a5c12}.card.concept{border-left-color:#5b4a8a}.card.note{border-left-color:var(--muted)}.card.hi{box-shadow:0 0 0 2px var(--accent)}
@@ -283,6 +283,9 @@ function taskCard(f, t) {
   let h = `<div class="card task"><b>${t.kind === "function" ? "Inside the function " : t.kind === "heredoc" ? "Inside the here-document " : t.module === "block" ? "Inside the block " : "Part of the task "}“${esc(t.name || "(no name)")}”</b>`;
   h += `<p class="where">${where(cur.file, t.start, "lines " + (t.start + 1) + "–" + (t.end + 1))}</p>`;
   if (chain.length) h += `<p class="help">Inside: ${chain.map(c => where(cur.file, c.start, "“" + (c.name || c.module) + "”")).join(" › ")}</p>`;
+  if (t.purpose) h += `<p class="purpose"><span class="help">What this ${t.module === "block" ? "block" : "task"} is for:</span> ${md(t.purpose)}</p>`;
+  if (t.role_purpose) h += `<p class="purpose"><span class="help">The role “${esc(t.role)}” it runs:</span> ${md(t.role_purpose)}</p>`;
+  for (const c of chain.slice().reverse()) if (c.purpose) h += `<p class="help">The ${c.module === "block" ? "block" : "task"} “${esc(c.name)}” it is in: ${md(c.purpose)}</p>`;
   if (t.comment) h += `<div class="doc">${esc(t.comment)}</div>`;
   if (g && t.kind !== "function") h += `<p><b style="display:inline">${esc(g[0])}:</b> ${esc(g[1])}</p>`;
   const kws = (t.keys || []).filter(k => ["when", "loop", "delegate_to", "register", "until", "block", "rescue", "tags", "no_log", "run_once"].includes(k));
@@ -404,7 +407,12 @@ function renderExplain() {
   if (!cur.focus) h += connH;
 
   const t = f.tasks[f.taskOf[i]];
-  if (t) h += `<h2>The bigger picture</h2>` + taskCard(f, t);
+  const pl = (f.plays || []).find(p => p.start <= i && i <= p.end);
+  if (t || f.purpose || f.role_purpose || (pl && pl.purpose)) h += `<h2>The bigger picture</h2>`;
+  if (f.role_purpose) h += `<div class="card purposec"><b>Part of the role “${esc(f.role)}”</b><p>${md(f.role_purpose)}</p></div>`;
+  if (f.purpose) h += `<div class="card purposec"><b>What this file is for</b><p>${md(f.purpose)}</p></div>`;
+  if (pl && pl.purpose) h += `<div class="card purposec"><b>Part of the play “${esc(pl.name)}”</b><p class="where">${where(cur.file, pl.start, "lines " + (pl.start + 1) + "–" + (pl.end + 1))}</p><p>${md(pl.purpose)}</p></div>`;
+  if (t) h += taskCard(f, t);
   else if (f.lang === "bash" && f.plain && text.trim() && !/^\s*#/.test(text)) h += `<h2>The bigger picture</h2>` + topLevelCard(f, i);
   h += fileContext(f, !!t);
   h += askBox(f, i, t);
@@ -536,10 +544,13 @@ function renderSide() {
   } else if (tab === "outline") {
     const f = F[cur.file], cur_t = cur.line != null ? f.taskOf[cur.line] : null;
     let h = f.tasks.length ? "" : `<p class="empty" style="padding:0 12px">No tasks or functions in this file.</p>`;
+    if (f.purpose) h = `<p class="help" style="padding:0 12px">${md(f.purpose)}</p>` + h;
+    const plays = (f.plays || []).slice();
     const secs = (f.sections || []).slice();
     for (const t of f.tasks) {
       while (secs.length && secs[0][0] <= t.start) { const [l, name] = secs.shift(); h += `<div class="dir" style="cursor:pointer" onclick="go(cur.file,${l})">${esc(name)}</div>`; }
-      h += `<a class="ol ${t.id === cur_t ? "on" : ""}" style="padding-left:${10 + t.depth * 14}px" onclick="go(cur.file,${t.start})">${esc(t.name || "(" + t.module + ")")} <small>${t.start + 1}</small></a>`;
+      while (plays.length && plays[0].start <= t.start) { const pl = plays.shift(); h += `<div class="dir" style="cursor:pointer" title="${esc(pl.purpose || "")}" onclick="go(cur.file,${pl.start})">Play: ${esc(pl.name || "(no name)")}</div>`; }
+      h += `<a class="ol ${t.id === cur_t ? "on" : ""}" style="padding-left:${10 + t.depth * 14}px" title="${esc(t.purpose || "")}" onclick="go(cur.file,${t.start})">${esc(t.name || "(" + t.module + ")")} <small>${t.start + 1}</small></a>`;
     }
     for (const [l, name] of secs) h += `<div class="dir" style="cursor:pointer" onclick="go(cur.file,${l})">${esc(name)}</div>`;
     body.innerHTML = h;

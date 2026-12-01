@@ -24,7 +24,8 @@ import glossary_bash as GB  # noqa: E402
 import shlex_lite as SH  # noqa: E402
 import page as P  # noqa: E402
 import line_notes as N  # noqa: E402
-import var_notes as V  # noqa: E402
+import var_notes as V
+import task_notes as T  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 ENTRY_POINTS = ["zdlra_patch.sh", "jump/zdlra_patch_run.sh", "jump/oem_blackout.sh", "staging/zdlra_stage.sh"]
@@ -1662,6 +1663,7 @@ def build(outputs):
     uses(idx)
     N.report(N.attach(idx.files, only_known=True))
     V.attach(idx.symbols)
+    T.report(T.attach(idx.files, only_known=True))
 
     # outline: functions, here-documents and comment sections
     for sc in scripts:
@@ -1803,7 +1805,7 @@ def build(outputs):
         out_files[p] = {
             "lang": rec["lang"], "kind": rec["kind"], "lines": rec["lines"], "summary": rec["summary"],
             "concepts": rec["concepts"], "tokens": rec["tokens"], "notes": rec["notes"], "tasks": rec["tasks"],
-            "taskOf": rec["task_of"], "incoming": incoming.get(p, []), "explain": rec.get("explain", {}), "plain": rec["plain"], "sections": rec["sections"],
+            "taskOf": rec["task_of"], "incoming": incoming.get(p, []), "explain": rec.get("explain", {}), "purpose": rec.get("purpose"), "plain": rec["plain"], "sections": rec["sections"],
             "start": starts.get(p),
         }
     gl = {}

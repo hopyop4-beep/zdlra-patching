@@ -25,6 +25,7 @@ import glossary as G  # noqa: E402
 import page as P  # noqa: E402
 import line_notes as N  # noqa: E402
 import var_notes as V  # noqa: E402
+import task_notes as T  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 ENTRY_POINTS = ["ansible/zdlra_patch.yml", "ansible/oem.yml", "ansible/zdlra_status.yml",
@@ -277,6 +278,13 @@ class YamlWalker(object):
         for play in root.value:
             if not isinstance(play, yaml.MappingNode):
                 continue
+            pname = next((scalar(v) for k, v in play.value if scalar(k) == "name"), None) or ""
+            pend = play.end_mark.line
+            if pend >= len(self.lines) or not self.lines[pend][:play.end_mark.column].strip(" -"):
+                pend -= 1
+            while pend > play.start_mark.line and (not self.lines[pend].strip() or self.lines[pend].strip().startswith("#")):
+                pend -= 1
+            self.rec.setdefault("plays", []).append({"name": pname, "start": task_start_line(play), "end": pend})
             for k, v in play.value:
                 key = scalar(k)
                 line = k.start_mark.line
@@ -793,6 +801,7 @@ def build(outputs):
     uses(idx)
     N.report(N.attach(idx.files, only_known=False))
     V.report([V.attach(idx.symbols)])
+    T.report(T.attach(idx.files))
 
     incoming = {}
     for f, l, t, how in idx.edges:
@@ -809,6 +818,8 @@ def build(outputs):
             "concepts": rec["concepts"], "tokens": rec["tokens"], "notes": rec["notes"],
             "tasks": rec["tasks"], "taskOf": rec["task_of"], "error": rec.get("error"),
             "incoming": incoming.get(p, []), "explain": rec.get("explain", {}),
+            "purpose": rec.get("purpose"), "plays": rec.get("plays", []),
+            "role": rec.get("role"), "role_purpose": rec.get("role_purpose"),
         }
     gl = {}
     for name, table in (("yaml", G.YAML), ("play", G.PLAY), ("task", G.TASK), ("module", G.MODULE),

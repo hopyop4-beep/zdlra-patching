@@ -20,6 +20,10 @@ clone; it needs no server and no internet). Then:
   to or why a `when:` is there. It shows above the word-by-word reading.
 - **"What it is for."** A variable's card says what the variable is for (what sets it, and
   what reads it), above where it is defined.
+- **The bigger picture.** Every line also says what its file is for (a playbook's overall
+  purpose, or a task file's job in the run), which role it belongs to and what that role is
+  for, which play it is in and what the play is for, and what its task (and any block around
+  it) is for. The Outline shows the same purposes when you hover over a task or play.
 - **↑ / ↓** move line by line. **Back** returns to where you were before following a link.
 
 ## Rebuilding it
@@ -38,6 +42,7 @@ It needs Python 3.6+ and PyYAML (which Ansible already installs), and writes
 | `viewer.html` | The page itself (layout and script); `build.py` puts the data into it. |
 | `page.py` | Puts the data into `viewer.html` for each build: standalone (no Claude) or trainer (Ask Claude). |
 | `line_notes.py` | The hand-written "What this line does" notes, for both pages. Each note is keyed by a piece of the line's text, so it survives lines moving; the build warns about a note whose line is gone. |
+| `task_notes.py` | What each role, file, play and task is for ("The bigger picture"). Tasks are keyed by their name; the build warns about an entry whose file, play or task is gone. |
 | `var_notes.py` | The "What it is for" notes for variables (Ansible variables, and the shell scripts' global settings), for both pages. The build warns about a note whose variable is gone. |
 
 The "what this does in the script" side comes from the repo itself: task names, the
