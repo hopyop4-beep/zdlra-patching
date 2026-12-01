@@ -23,6 +23,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import glossary as G  # noqa: E402
 import page as P  # noqa: E402
+import line_notes as N  # noqa: E402
+import var_notes as V  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 ENTRY_POINTS = ["ansible/zdlra_patch.yml", "ansible/oem.yml", "ansible/zdlra_status.yml",
@@ -778,6 +780,9 @@ def build(outputs):
             python_pass(idx, p)
         elif rec["lang"] == "ini":
             ini_pass(idx, p)
+    # variables that are only ever given on the command line (-e): known so that they link too
+    for n in V.COMMAND_LINE:
+        idx.sym("var:" + n, n, "var")
     # pass 2: references
     for p, rec in sorted(idx.files.items()):
         mention_tokens(idx, p)
@@ -786,6 +791,8 @@ def build(outputs):
         elif rec["lang"] == "bash":
             bash_pass2(idx, p)
     uses(idx)
+    N.report(N.attach(idx.files, only_known=False))
+    V.report([V.attach(idx.symbols)])
 
     incoming = {}
     for f, l, t, how in idx.edges:
@@ -801,7 +808,7 @@ def build(outputs):
             "lang": rec["lang"], "kind": rec["kind"], "lines": rec["lines"], "summary": rec["summary"],
             "concepts": rec["concepts"], "tokens": rec["tokens"], "notes": rec["notes"],
             "tasks": rec["tasks"], "taskOf": rec["task_of"], "error": rec.get("error"),
-            "incoming": incoming.get(p, []),
+            "incoming": incoming.get(p, []), "explain": rec.get("explain", {}),
         }
     gl = {}
     for name, table in (("yaml", G.YAML), ("play", G.PLAY), ("task", G.TASK), ("module", G.MODULE),

@@ -38,7 +38,8 @@ header h1{font-size:15px;margin:0;white-space:nowrap}header .rev{font:12px var(-
 #explain .snip{font:12.5px/1.5 var(--mono);background:var(--code);border:1px solid var(--line);border-radius:6px;padding:6px 10px;white-space:pre-wrap;word-break:break-word;margin-top:14px}
 .card{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:8px 12px;margin:0 0 8px;background:var(--panel)}
 .card b{display:block;font-size:13.5px}.card p{margin:3px 0 0;font-size:13.5px}.card .doc{white-space:pre-wrap;font-size:13px;color:var(--ink);background:var(--soft);border-radius:4px;padding:5px 8px;margin-top:5px}
-.card.plain{border-left-color:#c08a00}.card.plain p{margin:0 0 5px}.card.plain p:last-child{margin-bottom:0}.card code,.card.plain code{font:12.5px var(--mono);background:var(--soft);border-radius:3px;padding:0 3px}
+.card.plain{border-left-color:#c08a00}.card.explain{border-left-color:#1d7a4a}.card .purpose{background:var(--soft);border-radius:4px;padding:4px 8px;margin-top:5px}.card.explain p{margin:0}
+.L .n.x{color:var(--accent);font-weight:600}.L .n.x::before{content:"\25CF ";font-size:9px;vertical-align:1px}.card.plain p{margin:0 0 5px}.card.plain p:last-child{margin-bottom:0}.card code,.card.plain code{font:12.5px var(--mono);background:var(--soft);border-radius:3px;padding:0 3px}
 .calls{margin:4px 0 0;padding-left:18px}.calls li{font-size:13px;margin:2px 0}.calls .how{color:var(--muted);font-size:12px}
 .card.task{border-left-color:#2f6b3a}.card.conn{border-left-color:#7a5c12}.card.concept{border-left-color:#5b4a8a}.card.note{border-left-color:var(--muted)}.card.hi{box-shadow:0 0 0 2px var(--accent)}
 .card ul{margin:4px 0 0;padding-left:18px}.card li{margin:2px 0;font-size:13px}.card .src{font:12px var(--mono);color:var(--muted);display:block;white-space:pre;overflow:hidden;text-overflow:ellipsis}
@@ -166,7 +167,7 @@ function renderFile() {
   $("#filehead").innerHTML = h;
   const code = $("#code");
   let html = "";
-  for (let i = 0; i < f.lines.length; i++) html += `<div class="L" data-i="${i}"><span class="n">${i + 1}</span><span class="t">${lineHTML(cur.file, i)}</span></div>`;
+  for (let i = 0; i < f.lines.length; i++) html += `<div class="L" data-i="${i}"><span class="n${f.explain && f.explain[i] ? ' x" title="This line has an explanation' : ""}">${i + 1}</span><span class="t">${lineHTML(cur.file, i)}</span></div>`;
   code.innerHTML = html;
   code.scrollTop = 0;
 }
@@ -247,6 +248,7 @@ function symbolCard(key, hi) {
   const kindTxt = {var: "Ansible variable", shvar: "Shell variable", func: "Function", filter: "Custom Jinja filter", test: "Custom Jinja test"}[s.kind] || s.kind;
   let h = `<div class="card conn ${hi ? "hi" : ""}"><b><span class="pill">${kindTxt}</span><code>${esc(s.title)}</code></b>`;
   const magic = GL["magic:" + s.title];
+  if (s.purpose) h += `<p class="purpose"><span class="help">What it is for:</span> ${md(s.purpose)}</p>`;
   if (magic && s.kind === "var") h += `<p>${esc(magic[1])}</p>`;
   if (s.defs.length) {
     h += `<p>${s.defs.length === 1 ? "Defined" : `Defined in ${s.defs.length} places`}:</p><ul>`;
@@ -365,8 +367,10 @@ function renderExplain() {
   }
   const text = f.lines[i];
   h += `<div class="snip"><span class="help">${esc(cur.file.split("/").pop())}:${i + 1}</span>\n${esc(text) || " "}</div>`;
+  const said = f.explain && f.explain[i];
+  if (said) h += `<h2>What this line does</h2><div class="card explain"><p>${md(said)}</p></div>`;
   const plain = f.plain && f.plain[i];
-  if (plain && plain.length) h += `<h2>In plain words</h2><div class="card plain">${plain.map(p => `<p>${md(p)}</p>`).join("")}</div>`;
+  if (plain && plain.length) h += said ? `<h2>Read out word by word</h2><div class="card plain">${plain.map(p => `<p>${md(p)}</p>`).join("")}</div>` : `<h2>In plain words</h2><div class="card plain">${plain.map(p => `<p>${md(p)}</p>`).join("")}</div>`;
   const above = f.plain ? noteAbove(f, i) : null;
   if (above) h += `<div class="card note"><b>The comment above this part</b><div class="doc">${esc(above.text)}</div><p class="help">${where(cur.file, above.start, "line " + (above.start + 1))}</p></div>`;
 
@@ -470,8 +474,9 @@ function contextFor(file, i) {
   let code = "";
   for (let n = s; n <= e; n++) code += (n === i ? ">> " : "   ") + String(n + 1).padStart(4) + "  " + f.lines[n] + "\n";
   const plain = f.plain && f.plain[i] ? `\nThe tracer's own plain-words reading of that line (worked out by rules, so it may be clumsy): ${String(f.plain[i]).replace(/<[^>]+>/g, "")}\n` : "";
+  const said = f.explain && f.explain[i] ? `\nThe tracer's hand-written explanation of that line: ${f.explain[i]}\n` : "";
   return `Repository: zdlra-patching (${DATA.branch} @ ${DATA.rev}). File: ${file}${big ? ` (lines ${s + 1}-${e + 1} of ${f.lines.length})` : ""}.\n` +
-    `The line asked about is line ${i + 1}, marked with >>` + (t ? `, inside the ${t.kind === "function" ? "function" : "task"} "${t.name}" (lines ${t.start + 1}-${t.end + 1})` : "") + `.\n${plain}\n${code}`;
+    `The line asked about is line ${i + 1}, marked with >>` + (t ? `, inside the ${t.kind === "function" ? "function" : "task"} "${t.name}" (lines ${t.start + 1}-${t.end + 1})` : "") + `.\n${said}${plain}\n${code}`;
 }
 
 function wireAsk() {

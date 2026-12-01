@@ -15,6 +15,11 @@ clone; it needs no server and no internet). Then:
   (`zdlra_patch.yml` → `run_phase.yml` → `phase_compute.yml` → `compute_pass.yml` → ...).
 - **Outline** (left) lists the tasks or functions of the open file. **Concepts** is the
   whole glossary. **Search** (or `/`) finds files, variables, functions and concepts.
+- **"What this line does."** Lines whose number has a dot (●) carry a hand-written
+  explanation of what the line achieves, for example what a `default(...)` chain falls back
+  to or why a `when:` is there. It shows above the word-by-word reading.
+- **"What it is for."** A variable's card says what the variable is for (what sets it, and
+  what reads it), above where it is defined.
 - **↑ / ↓** move line by line. **Back** returns to where you were before following a link.
 
 ## Rebuilding it
@@ -32,6 +37,8 @@ It needs Python 3.6+ and PyYAML (which Ansible already installs), and writes
 | `glossary.py` | The plain-language explanations. Add or reword an entry, then rebuild. |
 | `viewer.html` | The page itself (layout and script); `build.py` puts the data into it. |
 | `page.py` | Puts the data into `viewer.html` for each build: standalone (no Claude) or trainer (Ask Claude). |
+| `line_notes.py` | The hand-written "What this line does" notes, for both pages. Each note is keyed by a piece of the line's text, so it survives lines moving; the build warns about a note whose line is gone. |
+| `var_notes.py` | The "What it is for" notes for variables (Ansible variables, and the shell scripts' global settings), for both pages. The build warns about a note whose variable is gone. |
 
 The "what this does in the script" side comes from the repo itself: task names, the
 comments above tasks and variables, and each file's opening comment. Better comments in
@@ -71,10 +78,11 @@ It needs only Python 3.6+ (no PyYAML) and writes `docs/code-tracer-bash.html` an
 | `build_bash.py` | Reads the shell scripts, works out functions, calls, variables and blocks, writes the plain-words reading of each line, and writes the page. |
 | `shlex_lite.py` | A small Bash reader: which words are commands, where blocks start and end, here-documents, strings over several lines. |
 | `glossary_bash.py` | The Bash explanations: commands and their options, syntax, test operators, traps. Add or reword an entry, then rebuild. |
+| `line_notes.py`, `var_notes.py` | Shared with the Ansible page (see above): the hand-written line and variable notes. |
 
 The plain-words reading is worked out from the code by rules, not by hand, so an unusual
-line may read awkwardly; the comment above it (and, in the trainer, Ask Claude) are there for
-those.
+line may read awkwardly; the comment above it, the hand-written note on the harder lines
+(`line_notes.py`), and, in the trainer, Ask Claude are there for those.
 
 ## Two builds: standalone, and the Exadata Trainer's Code tracer tab
 

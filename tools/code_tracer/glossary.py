@@ -22,7 +22,7 @@ YAML = {
 
 # --- Play keywords (top level of a playbook) ------------------------------------------
 PLAY = {
-    "hosts": ("hosts (play)", "Which machines this play runs on: an inventory host or group name, or a pattern. Here it is worked out with Jinja so the play runs on the appliance's first compute node (group[0])."),
+    "hosts": ("hosts (play)", "Which machines this play runs on: an inventory host or group name, or a pattern. In zdlra_patch.yml and zdlra_status.yml it is worked out with Jinja so the play runs on one node of the appliance (zdlra_patch_host, or the first host of the group); oem.yml and check_appliance.yml run on localhost, the controller itself."),
     "gather_facts": ("gather_facts", "When true, Ansible first runs the setup module on each host to collect facts (OS, IPs, memory...). false skips that, which is faster; these playbooks do not need facts."),
     "check_mode": ("check_mode", "check_mode: false makes tasks really run even when you pass --check. This repo does it so read-only commands give real answers in a dry run; whether anything changes is decided by zdlra_dry_run instead."),
     "any_errors_fatal": ("any_errors_fatal", "If any host fails a task, stop the whole play on every host at once, instead of carrying on with the hosts that are still fine. Safer for a patch."),
@@ -31,6 +31,8 @@ PLAY = {
     "post_tasks": ("post_tasks", "Tasks that run after the play's roles and tasks."),
     "roles": ("roles (play)", "Roles to apply to the hosts. Each role's tasks/main.yml runs. This repo instead calls roles from tasks with include_role / import_role."),
     "handlers": ("handlers", "Tasks that run only when another task 'notifies' them, once, at the end of the play."),
+    "vars": ("vars (play)", "Variables for the whole play: every task in it can read them, including tasks in the roles and files it includes. They last until the play ends; the next play in the same playbook does not see them. They override role defaults and inventory variables, but -e on the command line overrides them. (vars: on a single task or include is different: those exist only for that task.)"),
+    "tags": ("tags (play)", "Tags for the whole play: every task in it gets them. tags: [always] means the play runs whatever --tags you choose."),
     "vars_files": ("vars_files", "YAML files of variables to load for this play."),
     "serial": ("serial", "Run the play on this many hosts at a time (rolling updates)."),
     "connection": ("connection", "How Ansible reaches the host: ssh (the default), local (the controller itself), and others."),
