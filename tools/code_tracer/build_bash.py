@@ -1663,7 +1663,6 @@ def build(outputs):
     uses(idx)
     N.report(N.attach(idx.files, only_known=True))
     V.attach(idx.symbols)
-    T.report(T.attach(idx.files, only_known=True))
 
     # outline: functions, here-documents and comment sections
     for sc in scripts:
@@ -1801,6 +1800,7 @@ def build(outputs):
             starts[sc.path] = last
 
     out_files = {}
+    T.report(T.attach(idx.files, only_known=True))
     for p, rec in idx.files.items():
         out_files[p] = {
             "lang": rec["lang"], "kind": rec["kind"], "lines": rec["lines"], "summary": rec["summary"],

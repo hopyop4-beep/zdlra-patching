@@ -2,6 +2,10 @@
 # Runs first, whatever the tags: settles the run, reads the staged record and the conf
 # file staging set up, and copies the helper scripts to the compute nodes.
 
+# zdlra_patch.yml and zdlra_status.yml already check this (and more) in
+# check_appliance.yml before this play starts. This check guards the role on its own,
+# for a playbook that uses it without check_appliance.yml: the tasks below need
+# groups[zdlra].
 - name: Check the appliance was named
   ansible.builtin.assert:
     that:
