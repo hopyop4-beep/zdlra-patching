@@ -1436,9 +1436,12 @@ find_long_command() {
 # A command this run started, or any such command on this node, still running: prints
 # "pid N (command)".
 long_command_running() {
-    local line
+    local line pc=""
     detached_running && return 0
-    line="$(ps -eo pid=,args= 2>/dev/null | find_long_command "$(basename "${PRECHECK_SCRIPT:-}")" || true)"
+    # The file name first: a basename run in the same pipeline as ps can show up in its
+    # list ("basename .../precheck") and be taken for the precheck itself.
+    [[ -z "${PRECHECK_SCRIPT:-}" ]] || pc="${PRECHECK_SCRIPT##*/}"
+    line="$(ps -eo pid=,args= 2>/dev/null | find_long_command "$pc" || true)"
     [[ -n "$line" ]] && { echo "pid ${line# }"; return 0; }
     return 1
 }
