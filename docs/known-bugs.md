@@ -15,6 +15,17 @@ How far each finding was checked:
   check it on the real system. That applies most to 27b and 37.
 - The other findings come from the review and have not been checked separately.
 
+## Fixed 2026-12-04: a false "Still running" could stop a run
+
+`long_command_running` (`zdlra_patch.sh`) ran `basename "$PRECHECK_SCRIPT"` in the same pipeline as
+`ps`. When `ps` listed that short-lived `basename .../precheck` process, the check took it for the
+Oracle precheck, and the next guarded phase stopped with `Still running: pid N basename .../precheck`.
+The run's status stayed `running <the previous phase>`. Found on a stand-in (lab VM, 2 CPUs), where
+it stopped a jump-server run before `ra_update`; with the CPUs busy the old check gave this false answer
+30 times in 1,000 calls. The file name is now worked out before the pipeline, with no extra process:
+0 in 1,000 under the same load. The Ansible helper (`zdlra_detached.sh`) never had this bug: it is
+given the name as an argument.
+
 ## Changed 2026-11-13: long commands run in screen
 
 The Oracle precheck, the three racli steps and every `patchmgr` (cells, switches, admin switches and
