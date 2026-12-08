@@ -27,8 +27,8 @@
     -RemotePath. Blank lines and lines starting with # are ignored.
 
 .PARAMETER ZdlraName
-    Appliance name. Used as the SSH host (unless -SshHost is given), in the archive
-    name, and as the destination folder name.
+    Appliance name. Used in the archive name and as the destination folder name.
+    It is not a host: give the node to connect to with -SshHost.
 
 .PARAMETER RemotePath
     Folder on the ZDLRA to check and archive. Default: /radump/patches
@@ -44,7 +44,8 @@
     "at least one .zip" check applies.
 
 .PARAMETER SshHost
-    Host name or address to connect to, when it differs from -ZdlraName.
+    Required. The compute node (host name or address) to connect to, usually node 1.
+    The appliance name is never used as a host.
 
 .PARAMETER SshUser
     SSH user. Default: root
@@ -68,10 +69,10 @@
     scp client to use. Default: scp.exe
 
 .EXAMPLE
-    .\Copy-ZdlraPatches.ps1 -ZdlraName zdlra01
+    .\Copy-ZdlraPatches.ps1 -ZdlraName zdlra01 -SshHost zdlra01db01
 
 .EXAMPLE
-    .\Copy-ZdlraPatches.ps1 -ZdlraName zdlra01 -RemotePath /radump/patches -SshKey $HOME\.ssh\id_ed25519
+    .\Copy-ZdlraPatches.ps1 -ZdlraName zdlra01 -SshHost zdlra01db01 -RemotePath /radump/patches -SshKey $HOME\.ssh\id_ed25519
 #>
 [CmdletBinding()]
 param(
@@ -89,6 +90,7 @@ param(
 
     [string]$Manifest,
 
+    [Parameter(Mandatory = $true)]
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9.:-]*$')]
     [string]$SshHost,
 
@@ -207,7 +209,6 @@ echo "SHA256 $(sha256sum "$archive" | cut -d' ' -f1)"
 # ---------------------------------------------------------------------------
 # Setup
 # ---------------------------------------------------------------------------
-if (-not $SshHost) { $SshHost = $ZdlraName }
 $target = "$SshUser@$SshHost"
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 

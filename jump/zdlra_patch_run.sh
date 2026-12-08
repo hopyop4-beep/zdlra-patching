@@ -178,13 +178,13 @@ load_config() {
 }
 
 # Node that runs the patch: PATCH_NODE in the config, else the first node in the
-# staging inventory, else the appliance name.
+# staging inventory. The appliance name is never used as a host: it is not a node.
 pick_node() {
     NODE="${PATCH_NODE[$ZDLRA]:-}"
     if [[ -z "$NODE" && -f "$INVENTORY" ]]; then
         NODE="$(awk -v z="$ZDLRA" '$1 == z { print $2; exit }' "$INVENTORY")"
     fi
-    NODE="${NODE:-$ZDLRA}"
+    [[ -n "$NODE" ]] || die "No node for $ZDLRA: set PATCH_NODE[$ZDLRA] in $CONFIG_FILE or add $ZDLRA to $INVENTORY."
     [[ "$NODE" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || die "Bad node name: $NODE"
 }
 
