@@ -11,7 +11,7 @@
 #
 #   verify      on the jump server: checks the SHA-256, reads patch.conf_<SR> from the
 #               zip, and checks every file its FILES_* variables name is in patches/
-#   nodes       finds the compute nodes (inventory file, or olsnodes on the appliance)
+#   nodes       finds the compute nodes in the inventory file
 #               and works out the appliance's component values (see below)
 #   distribute  copies the archive to every node as /radump/patches.zip (skips nodes
 #               that already have it); an older patches.zip is backed up or replaced
@@ -61,7 +61,7 @@
 #   -z, --zdlra NAME        appliance to stage; repeat for several (required)
 #   -c, --config FILE       settings (default: zdlra_stage.conf next to this script, if any)
 #   -i, --inventory FILE    appliance-to-nodes list (default: appliances.conf next to
-#                           this script); appliances not listed use olsnodes
+#                           this script); every appliance must be listed
 #   -u, --user USER         ssh user on the nodes (default: root)
 #   -r, --remote-dir DIR    where the archive is copied on each node (default: /radump)
 #   -d, --extract-root DIR  where it is unzipped on each node (default: /radump)
@@ -494,11 +494,8 @@ step_nodes() {
     if (( ${#NODES[@]} )); then
         info "${z}: nodes from $INVENTORY: ${NODES[*]}"
     else
-        local out
-        out="$(on_node "$z" 'ols=$(command -v olsnodes 2>/dev/null || ls /u01/app/*/grid/bin/olsnodes 2>/dev/null | head -1); [ -n "$ols" ] && "$ols"')" \
-            || die "${z}: cannot run olsnodes over ssh. Add the appliance to $INVENTORY."
-        mapfile -t NODES <<<"$out"
-        info "${z}: nodes from olsnodes: ${NODES[*]}"
+        # The appliance name is not a host, so there is nothing to ask over ssh.
+        die "${z}: no nodes listed. Add a line to $INVENTORY: ${z} <node 1> <node 2> ..."
     fi
     (( ${#NODES[@]} )) || die "${z}: no compute nodes found."
     local n

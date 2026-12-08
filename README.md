@@ -247,7 +247,7 @@ Each pass works like this:
 The firewall stops patches from moving between hosts directly, so they go through a Windows PC. `staging/Copy-ZdlraPatches.ps1` does the first hop, from a ZDLRA to the PC. It uses the OpenSSH client built into Windows.
 
 ```powershell
-.\staging\Copy-ZdlraPatches.ps1 -ZdlraName zdlra01 -RemotePath /radump/patches
+.\staging\Copy-ZdlraPatches.ps1 -ZdlraName zdlra01 -SshHost zdlra01db01 -RemotePath /radump/patches
 ```
 
 The script:
@@ -278,7 +278,7 @@ Copy the archive and its `.sha256` file to a Linux jump server that can reach th
 | Step | What it does, for each appliance |
 |------|--------------|
 | verify | Checks the archive's SHA-256 against the `.sha256` file, once, on the jump server |
-| nodes | Finds the compute nodes: from `staging/appliances.conf`, or from `olsnodes` on the appliance |
+| nodes | Finds the compute nodes in `staging/appliances.conf`. An appliance that is not listed stops the run, because the appliance name is not a host |
 | distribute | Copies the archive to `/radump/patches.zip` on every node, skipping nodes that already have an identical copy. An older `patches.zip` there is backed up as `patches.zip.<date>.bak`, or overwritten if `OLD_VERSION_ACTION=overwrite`. With `--relay`, it copies to the first node only, and that node copies on to the others |
 | check | On every node: verifies the SHA-256 and free space. Nodes already staged with this archive are skipped from here on |
 | extract | Unzips it in `/radump` on every node. The zip holds one top folder, so this gives `/radump/patches/`; an older `/radump/patches/` is backed up or replaced first. A zip without a single top folder is unzipped into `/radump/patches_zip/` instead |

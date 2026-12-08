@@ -53,8 +53,8 @@ OEM_JOBS_DB[zdlra01]="RA1GF2"
 
 # --- Appliances -------------------------------------------------------------
 # Compute node that runs zdlra_patch.sh, per appliance. If an appliance is not
-# listed, the first node in ../staging/appliances.conf is used, then the
-# appliance name itself.
+# listed, the first node in ../staging/appliances.conf is used. The appliance
+# name is never used as a host, so the run stops if neither names a node.
 PATCH_NODE[zdlra01]="zdlra01db01"
 
 SSH_USER="root"

@@ -1404,7 +1404,7 @@ TASKS["staging/zdlra_stage.sh"] = {
     "zip_list()": "Lists the archive's files (zip or tar).",
     "zip_cat()": "Prints one file from inside the archive.",
     "verify_local()": "Checks the archive on the jump server before it goes anywhere: SHA-256, layout, one conf file, every patch file it names present.",
-    "step_nodes()": "Finds the appliance's compute nodes, from the inventory or olsnodes.",
+    "step_nodes()": "Finds the appliance's compute nodes in the inventory; stops if the appliance is not listed.",
     "wait_for_group_files()": "Makes sure the node, cell and switch group files exist on the first node, pausing for you to create one if it is missing.",
     "step_components()": "Works out the appliance's component values (nodes, cells, switches, database) for the conf file, and checks them.",
     "step_no_active_run()": "Refuses to stage on a node where patching is going on, since staging replaces the patch folder.",

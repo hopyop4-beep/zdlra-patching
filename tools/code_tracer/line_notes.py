@@ -1976,8 +1976,8 @@ NOTES["jump/zdlra_patch_run.sh"] = {
         "The patch node set for this appliance in the config (`PATCH_NODE` is a lookup table by appliance), or empty.",
     "NODE=\"$(awk -v z=\"$ZDLRA\" '$1 == z { print $2; exit }' \"$INVENTORY\")\"":
         "If not, looks the appliance up in the inventory file: the first line whose first word is the appliance gives the node (its second word).",
-    "NODE=\"${NODE:-$ZDLRA}\"":
-        "If still not found, uses the appliance name itself as the host to ssh to.",
+    "[[ -n \"$NODE\" ]] || die \"No node for $ZDLRA":
+        "If still not found, stops. The appliance name is not a node, so it is never used as the host to ssh to.",
     "status_field() { awk -v k=\"$1:\" '$1 == k && !done { $1 = \"\"; sub(/^ +/, \"\"); print; done = 1 }'; }":
         "Picks one field from the patch script's `--status` output, e.g. `status_field Status`: prints the rest of the first line whose first word is `Status:`. "
         "It keeps reading to the end so the command feeding it isn't cut off.",
@@ -2129,10 +2129,8 @@ NOTES['staging/zdlra_stage.sh'] = {
         'Finds the inventory line that starts with this appliance name and prints the rest of it (the node names). `exit` stops at the first match.',
     '[[ -n "$line" ]] && read -r -a NODES <<<"$line"':
         'Splits that line at spaces into the NODES array.',
-    'out="$(on_node "$z" \'ols=$(command -v olsnodes 2>/dev/null || ls /u01/app/*/grid/bin/olsnodes 2>/dev/null | head -1); [ -n "$ols" ] && "$ols"\')" \\':
-        'Asks the appliance for its node list with olsnodes: from PATH, or else the first grid home under /u01/app that has it.',
-    'mapfile -t NODES <<<"$out"':
-        'One node per line of olsnodes output goes into the NODES array.',
+    'die "${z}: no nodes listed. Add a line to $INVENTORY':
+        'An appliance missing from the inventory stops staging. The appliance name is not a host, so there is no node to ask (with olsnodes or anything else).',
     'COMP[COMPUTE_NODE]="$(IFS=,; echo "${NODES[*]}")"':
         'All node names joined with commas: IFS=, inside the $( ) makes `${NODES[*]}` join with a comma.',
     'value="$(tr -d \'\\r\' <<<"$out" | sed -E \'s/^[[:space:]]+//; s/[[:space:]]+$//\' | grep -v \'^$\' | paste -sd, -)"':
