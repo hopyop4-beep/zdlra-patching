@@ -220,6 +220,8 @@ A pickup, by `--watch` or `--continue`, refuses a run that looks abandoned: no b
 
 On the node itself, the same split is available as `zdlra_patch.sh --detach precheck`, followed by `zdlra_patch.sh --approve --run-id <run id>`.
 
+While the precheck is being watched, its status goes through these stages: `pre-precheck: ...` while the quick checks run (appliance status, staged patches, free space, SQL) and Oracle's precheck has not started yet, then `running precheck: Oracle's precheck has started`, then `awaiting approval` (or `failed ...`). A `pre-precheck` status whose process has gone reads as failed, like a running one.
+
 ### Compute nodes
 
 The order in the window is: RA upgrade, cells, compute, switches. `compute` in the phase list marks where the compute nodes are upgraded. It runs from the jump server, because the first node reboots during its own upgrade:

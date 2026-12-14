@@ -43,7 +43,10 @@
 - name: "{{ zdlra_phase }}: set the run's status"
   ansible.builtin.include_tasks: set_status.yml
   vars:
-    zdlra_status: "running {{ zdlra_phase }}"
+    # The precheck starts with quick checks: "pre-precheck" until Oracle's precheck starts.
+    zdlra_status: >-
+      {{ "pre-precheck: checking the appliance, staged patches, free space and SQL; Oracle's precheck has not started yet"
+         if zdlra_phase == 'precheck' else 'running ' ~ zdlra_phase }}
 
 - name: "Phase {{ zdlra_phase }}"
   ansible.builtin.include_tasks: "phase_{{ zdlra_phase }}.yml"

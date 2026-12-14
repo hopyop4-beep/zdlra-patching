@@ -877,7 +877,7 @@ step_precheck_start() {
     [[ "$RUN_ID" =~ ^[0-9_]+$ ]] || die "Could not read the run id from $NODE."
     take_run_lock
     save_run_settings
-    info "Precheck running in run $RUN_ID"
+    info "Precheck started in run $RUN_ID. Status reads \"pre-precheck\" during the quick checks, then \"running precheck\" once Oracle's precheck starts."
 }
 
 on_interrupt() {
@@ -954,7 +954,9 @@ node_state() {
 # Poll the run until it reaches an end state for the current stage. Prints the final status;
 # returns 0 for a good end state, 1 for a failure. Runs in a subshell when its output is
 # captured, so the Ctrl-C trap is set in main.
-#   precheck: "awaiting approval", "precheck approved" or "completed" are good
+#   precheck: "awaiting approval", "precheck approved" or "completed" are good; until
+#             then it reads "pre-precheck: ..." (quick checks, Oracle's precheck not
+#             started yet) and then "running precheck: ..."
 #   others:   node_state for the phases in WATCH_PHASES
 WATCH_PHASES=""
 watch_until_done() {
