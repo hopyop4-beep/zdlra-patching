@@ -1529,8 +1529,12 @@ NOTES["zdlra_patch.sh"] = {
         "A new run is named after the time it started, e.g. `20261201_183000`.",
     "[[ \"$(id -un)\" == \"$REQUIRED_USER\" ]] || die \"Run as $REQUIRED_USER (current: $(id -un)).\"":
         "Stops unless the script runs as the required user (root by default).",
-    "[[ \"$status\" == *running* ]] || { echo \"$status\"; return 0; }":
-        "If the status doesn't say running, it is final: print it as it is.",
+    "status_is_live \"$status\" || { echo \"$status\"; return 0; }":
+        "If the status doesn't say running or `pre-precheck`, it is final: print it as it is.",
+    "status_is_live() { [[ \"$1\" == *running* || \"$1\" == *pre-precheck* ]]; }":
+        "True for a status that means the run's process is still at work: `running ...`, or `pre-precheck: ...` (the precheck phase has started but Oracle's precheck hasn't yet).",
+    "if [[ \"${BG_PHASES[0]}\" == precheck ]]; then":
+        "A detached precheck: its status says `pre-precheck`, not running, until Oracle's precheck really starts.",
     "pid_is_ours \"$pid\" && { echo \"$status\"; return 0; }":
         "If the run's own process (or its long command) is still alive, \"running\" is true.",
     "echo \"failed: the run's process is gone (last status: $status)\"":
