@@ -204,7 +204,7 @@ cp jump/zdlra_jump.conf.example jump/zdlra_jump.conf   # then edit it
 9. **Finish:** when the run completes, `OEM_JOBS_RESUME_CMD` resumes the jobs and then the blackout ends. Pass `--keep-blackout` to leave both as they are. If the run fails, both stay as they are while you investigate, and the script prints the commands to undo them.
 10. **Verify:** `verify` runs on the node, waiting for new backups and replication (up to 3.5 hours by default). Then the report is shown here: the summary, the version table, and the backup and replication results. With `--keep-blackout`, `verify` is not run, as the jobs are still suspended; the script prints the command to run it later.
 
-Ctrl-C only stops watching; the work on the node carries on. To pick up again:
+Ctrl-C only stops watching; the work on the node carries on. What it prints matches where the run is: before the precheck was started it says nothing was started; during the precheck it reads the node's status first, so it says whether Oracle's precheck is still in the pre-precheck checks, running, finished or failed. To pick up again:
 
 - `--resume <run id>`: the precheck is still running, finished, or approved (for example, you were away when it finished, or you declined at first).
 - `--watch <run id>`: the patch phases are already running.

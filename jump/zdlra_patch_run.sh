@@ -119,7 +119,9 @@ LOG_DIR="${HOME}/zdlra_jump_logs"
 
 NODE=""
 RUN_ID=""
-WATCHING="precheck"                 # what is running on the node: precheck or patch
+# Where this script is, for Ctrl-C and die: setup (nothing started on the node yet),
+# precheck_start, precheck, jobs, patch, compute or verify.
+WATCHING="setup"
 BLACKOUT_ACTIVE=0
 JOBS_SUSPENDED=0
 
@@ -872,11 +874,13 @@ compute_check_nodes() {
 
 step_precheck_start() {
     info "== precheck (on $NODE, detached) =="
+    WATCHING="precheck_start"
     on_node "$(remote_cmd --detach precheck)" || die "Could not start the precheck on $NODE."
     RUN_ID="$(on_node "$REMOTE_SCRIPT -c $REMOTE_CONFIG --status" | status_field Run)"
     [[ "$RUN_ID" =~ ^[0-9_]+$ ]] || die "Could not read the run id from $NODE."
     take_run_lock
     save_run_settings
+    WATCHING="precheck"
     info "Precheck started in run $RUN_ID. Status reads \"pre-precheck\" during the quick checks, then \"running precheck\" once Oracle's precheck starts."
 }
 
@@ -894,8 +898,35 @@ on_interrupt() {
         warn "Stopped during the blackout start or the OEM job suspend, so patching has not started. Both may be partly done."
         warn "Undo them with the commands below, then continue later: $0 -z $ZDLRA --resume $RUN_ID$(xflag)"
         print_undo
+    elif [[ "$WATCHING" == setup ]]; then
+        if [[ -n "$RESUME_RUN_ID" ]]; then
+            warn "Stopped before picking up run $RESUME_RUN_ID. Nothing new was started; whatever that run is doing on $NODE carries on."
+            warn "Continue later:  $0 -z $ZDLRA --resume $RESUME_RUN_ID$(xflag)"
+        else
+            warn "Stopped before the precheck was started. Nothing was started on ${NODE:-the node} and nothing has changed."
+        fi
+    elif [[ "$WATCHING" == precheck_start ]]; then
+        warn "Stopped while the precheck was being started on $NODE, so it may or may not have started. Nothing has changed."
+        warn "See if it did:   ssh ${SSH_USER}@${NODE} $REMOTE_SCRIPT -c $REMOTE_CONFIG --status"
+        warn "If that shows a new run, continue it with: $0 -z $ZDLRA --resume <run id>$(xflag)"
     elif [[ "$WATCHING" == precheck ]]; then
-        warn "Stopped watching. The precheck keeps running on $NODE; nothing has changed yet."
+        # Say where the precheck really is: it may not have started yet, or be finished.
+        local st
+        st="$(run_status || true)"
+        case "$st" in
+            *failed*)
+                warn "Stopped watching. The precheck on $NODE has failed ($st). Nothing has changed."
+                warn "Once the problem is fixed, start a new run: $0 -z $ZDLRA$(xflag)"
+                exit 130 ;;
+            *awaiting\ approval*|*precheck\ approved*|*completed*)
+                warn "Stopped. The precheck on $NODE has finished and is waiting for approval. Nothing has changed." ;;
+            *pre-precheck*)
+                warn "Stopped watching. Oracle's precheck has not started yet on $NODE: the quick checks before it are still running, and it starts on its own after them. Nothing has changed." ;;
+            *running*)
+                warn "Stopped watching. The precheck keeps running on $NODE; nothing has changed yet." ;;
+            *)
+                warn "Stopped watching. Could not read where the precheck is on $NODE${st:+ ($st)}; whatever it is doing carries on. Nothing has changed." ;;
+        esac
         warn "Continue later:  $0 -z $ZDLRA --resume $RUN_ID$(xflag)"
     else
         warn "Stopped watching. The patch keeps running on $NODE."
@@ -1181,6 +1212,7 @@ main() {
                 || die "No run $RUN_ID on $NODE (or it isn't answering)."
             if [[ -n "$(state_get phases)" ]]; then load_run_settings; else save_run_settings; fi
             check_phase_list
+            WATCHING="precheck"
             info "Resuming run $RUN_ID (status: $(run_status || echo unknown))"
         else
             check_phase_list
