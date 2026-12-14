@@ -303,7 +303,7 @@ S = {
     "jump:LOG_DIR": 'Folder on this server where the script keeps its logs.',
     "jump:NODE": 'The compute node zdlra_patch.sh runs on for this appliance.',
     "jump:RUN_ID": "The id of the patch run on the node, shared by the jump script and zdlra_patch.sh; it names the run's state file too.",
-    "jump:WATCHING": 'What is running on the node now: precheck, patch, compute or jobs. It decides what the wait loop looks for and what Ctrl-C says.',
+    "jump:WATCHING": 'Where the script is: setup (nothing started on the node yet), precheck_start, precheck, jobs, patch, compute or verify. It decides what the wait loop looks for and what Ctrl-C says.',
     "jump:BLACKOUT_ACTIVE": '1 once this run has started the blackout, so it knows to end it.',
     "jump:JOBS_SUSPENDED": '1 once this run has suspended the OEM jobs, so it knows to resume them.',
     "jump:C_NODES": "The compute nodes to patch, in order, read from the node's staged record.",
