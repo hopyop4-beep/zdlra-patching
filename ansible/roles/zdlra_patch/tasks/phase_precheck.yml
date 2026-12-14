@@ -69,6 +69,11 @@
     zdlra_sql_text: "select count(*) from dual;"
   when: zdlra_ra_sql_connect | length > 0 and '<password>' not in zdlra_ra_sql_connect
 
+- name: The pre-precheck checks are over
+  ansible.builtin.include_tasks: set_status.yml
+  vars:
+    zdlra_status: "running precheck: Oracle's precheck is starting"
+
 - name: Run Oracle's precheck
   ansible.builtin.include_tasks: precheck_script.yml
   vars:

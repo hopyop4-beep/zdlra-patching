@@ -475,13 +475,17 @@ init_run() {
     [[ -x "$RACLI" ]] || die "racli not found at $RACLI"
 }
 
+# A status that means the run's process is still at work: "running ..." or
+# "pre-precheck: ..." (the precheck phase has started, Oracle's precheck not yet).
+status_is_live() { [[ "$1" == *running* || "$1" == *pre-precheck* ]]; }
+
 # The run's status. One that says it is running, but whose script and command have
 # both gone (killed, reboot, a refusal after detaching), reads as failed: nothing will
 # ever update it, and whoever is watching must not wait for ever. $1 = run folder.
 effective_status() {
     local dir="$1" status f pid
     status="$(cat "${dir}/status" 2>/dev/null || echo unknown)"
-    [[ "$status" == *running* ]] || { echo "$status"; return 0; }
+    status_is_live "$status" || { echo "$status"; return 0; }
     for f in owner.pid detached.pid; do
         pid="$(cat "${dir}/${f}" 2>/dev/null || true)"
         pid_is_ours "$pid" && { echo "$status"; return 0; }
@@ -489,7 +493,7 @@ effective_status() {
     # Read it again: the run writes its last status before it exits, so it may have
     # finished just now. With the process gone, this reading is final.
     status="$(cat "${dir}/status" 2>/dev/null || echo unknown)"
-    if [[ "$status" == *running* ]]; then
+    if status_is_live "$status"; then
         echo "failed: the run's process is gone (last status: $status)"
     else
         echo "$status"
@@ -585,6 +589,7 @@ run_external_precheck() {
     if [[ -z "$PRECHECK_SCRIPT" ]]; then
         (( PRECHECK_REQUIRED )) && die "PRECHECK_SCRIPT is not set in the config."
         warn "PRECHECK_SCRIPT is not set; skipping external precheck."
+        if [[ "$label" == before ]]; then set_status "running precheck: no external precheck set; reviewing the plan"; fi
         return 0
     fi
     [[ -x "$PRECHECK_SCRIPT" ]] || die "Precheck script not found or not executable: $PRECHECK_SCRIPT"
@@ -618,6 +623,8 @@ run_external_precheck() {
     local cwd="${PRECHECK_CWD:-$(dirname "$PRECHECK_SCRIPT")}" cmd="./$(basename "$PRECHECK_SCRIPT")"
     [[ -n "$PRECHECK_CWD" ]] && cmd="$PRECHECK_SCRIPT"
     info "Running precheck ($label): cd $cwd && $cmd ${args[*]-}"
+    # The pre-precheck checks are over: from here the status says Oracle's precheck runs.
+    if [[ "$label" == before ]]; then set_status "running precheck: Oracle's precheck has started (output: $out_file)"; fi
 
     # A new precheck run: never reuse the result of an earlier one.
     local rc=0
@@ -2117,7 +2124,12 @@ start_background() {
     args+=("${BG_PHASES[@]}")
 
     # Before it starts: afterwards, this could overwrite a short run's final status.
-    set_status "running in background: ${BG_PHASES[*]}"
+    # A detached precheck has not started yet: say so, rather than "running".
+    if [[ "${BG_PHASES[0]}" == precheck ]]; then
+        set_status "pre-precheck: starting in the background; Oracle's precheck has not started yet"
+    else
+        set_status "running in background: ${BG_PHASES[*]}"
+    fi
     local launcher=(nohup)
     command -v setsid >/dev/null 2>&1 && launcher=(setsid nohup)
     ZDLRA_LOCK_FROM=$$ "${launcher[@]}" "$SCRIPT_PATH" "${args[@]}" \
@@ -2210,7 +2222,13 @@ main() {
             phase_is_guarded "$p" && refuse_if_running "$p"
         fi
         CURRENT_PHASE="$p"
-        set_status "running $p"
+        if [[ "$p" == precheck ]]; then
+            # Quick checks first (appliance, staging, space, SQL); run_external_precheck
+            # sets "running precheck" when Oracle's precheck itself starts.
+            set_status "pre-precheck: checking the appliance, staged patches, free space and SQL; Oracle's precheck has not started yet"
+        else
+            set_status "running $p"
+        fi
         PHASE_SKIPPED=0
         "phase_${p}"
         if (( PHASE_SKIPPED )); then
