@@ -59,6 +59,21 @@ PATCH_NODE[zdlra01]="zdlra01db01"
 
 SSH_USER="root"
 
+# How ssh logs in to the compute nodes as SSH_USER. Empty = with an ssh key, as before.
+# Otherwise a command that prints that user's password (only the first line is used),
+# for example the CyberArk script on this server. {node} is replaced with the node's
+# name and {zdlra} with the appliance's, for a password kept per node or per appliance.
+# The command runs when ssh asks for the password: once per node, and again after a
+# node reboots. The password is never put on a command line, in a file or in a log.
+# Run the command by hand once to check that it prints only the password.
+SSH_PASSWORD_CMD=""
+#SSH_PASSWORD_CMD='/path/to/cyberark_script <arguments for the root account of {node}>'
+#
+# Where there is no CyberArk (the cleanroom), keep the password in a gpg-encrypted file
+# instead, one per appliance, and let gpg decrypt it with the passphrase gpg-agent has
+# cached (README, "Root password from an encrypted file"):
+#SSH_PASSWORD_CMD='gpg -q --batch -d ~/.zdlra/{zdlra}_root.gpg'
+
 # Where zdlra_patch.sh and its config live on the compute node.
 REMOTE_SCRIPT="/root/zdlra-patching/zdlra_patch.sh"
 REMOTE_CONFIG="/root/zdlra-patching/zdlra_patch.conf"

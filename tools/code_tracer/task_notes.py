@@ -274,6 +274,9 @@ FILES.update({
     "jump/zdlra_patch_run.sh":
         "The shell version's driver, run on the jump server (OMS): it starts zdlra_patch.sh on the patch node over ssh, "
         "handles the blackout and OEM jobs, runs the compute passes, and watches the run to the end.",
+    "jump/ssh_askpass.sh":
+        "A small helper ssh runs when it needs the root password (only with SSH_PASSWORD_CMD set): it runs that command, "
+        "for example the CyberArk script, and hands ssh the first line, so the password is never stored or typed.",
     "jump/oem_blackout.sh":
         "Creates, checks and ends the OEM blackout for one appliance with emcli. zdlra_patch_run.sh calls it; you can "
         "also run it by hand.",
@@ -1318,6 +1321,11 @@ TASKS["jump/zdlra_patch_run.sh"] = {
     "run_log_dir()": "The folder for this run's logs on the jump server.",
     "on()": "Runs a command on any compute node over ssh.",
     "on_script()": "Runs a script on a compute node, sent over ssh on stdin.",
+    "on_exit()": "Runs when the script ends: removes the run's lock and closes the open ssh connections.",
+    "ssh_password_setup()": "With SSH_PASSWORD_CMD set, checks the helper is there and sets up the private folder for the shared ssh connections.",
+    "ssh_master()": "Makes sure a logged-in connection to a node is open, getting the password from SSH_PASSWORD_CMD if it has to log in.",
+    "ssh_error()": "Says why the last connection could not be opened, from ssh's messages.",
+    "ssh_close_all()": "Closes the shared ssh connections and removes their folder.",
     "compute_gather()": "Reads the compute patch details (nodes, target, ISO, folder) from any node that answers, since one may be rebooting.",
     "compute_read_details()": "Reads those details from one node's staged record.",
     "val()": "Reads one value from that output.",

@@ -242,7 +242,48 @@ Each pass works like this:
 - **Nothing can cut it short:** each `patchmgr` runs detached on its node, with its own log and exit-status file there. The jump server only starts it and checks on it over SSH, through the reboots.
 - **Picking up:** if the jump-server script stops (Ctrl-C, a dropped session), `--watch <run id>` continues the pass where it was. It skips finished passes, waits for a `patchmgr` that's still running rather than starting another, and starts a failed step again once you've fixed the problem.
 
-`jump/oem_blackout.sh start|status|stop -z <appliance>` also works on its own. The jump server needs root SSH access to the node without a password. The OS user running the scripts needs `emcli` access, either logged in already or through `EM_USER`. `jump/zdlra_jump.conf` is in `.gitignore`.
+`jump/oem_blackout.sh start|status|stop -z <appliance>` also works on its own. The jump server needs root SSH access to the compute nodes: with an SSH key, or, if `SSH_PASSWORD_CMD` is set in `jump/zdlra_jump.conf`, with the password that command prints (for example a CyberArk script; `{node}` and `{zdlra}` are filled in). The command runs only when ssh asks for the password, through `jump/ssh_askpass.sh`, so the password is never on a command line, in a file or in a log. One connection per node is kept open for the run, so the command runs once per node and again after a reboot. The nodes must allow root to log in with a password, and their host keys must already be in `~/.ssh/known_hosts`. The OS user running the scripts needs `emcli` access, either logged in already or through `EM_USER`. `jump/zdlra_jump.conf` is in `.gitignore`.
+
+#### Root password from an encrypted file (no CyberArk)
+
+Where CyberArk can't be reached, as in the cleanroom, keep each appliance's root password in a file encrypted with gpg, and point `SSH_PASSWORD_CMD` at it. Use a passphrase only you know: anyone who can run as the jump account can read the file, so the passphrase is what protects it.
+
+1. Once per appliance, encrypt its root password. `read -s` keeps it off the screen and out of the shell history; gpg asks for the passphrase twice.
+
+   ```bash
+   export GPG_TTY=$(tty)
+   mkdir -p -m 700 ~/.zdlra
+   read -rsp 'RA root password: ' pw; echo
+   printf '%s' "$pw" | gpg -c -o ~/.zdlra/zdlra01_root.gpg; unset pw
+   chmod 600 ~/.zdlra/zdlra01_root.gpg
+   ```
+
+2. In `jump/zdlra_jump.conf` for that environment (`{zdlra}` becomes the appliance name):
+
+   ```bash
+   SSH_PASSWORD_CMD='gpg -q --batch -d ~/.zdlra/{zdlra}_root.gpg'
+   ```
+
+3. gpg-agent forgets a passphrase after 10 minutes unused and 2 hours at most, and a run takes longer. Raise both once, in `~/.gnupg/gpg-agent.conf`:
+
+   ```
+   default-cache-ttl 43200
+   max-cache-ttl 43200
+   ```
+
+   then `gpgconf --reload gpg-agent`.
+
+4. Before each run, decrypt the file once by hand, so gpg-agent caches the passphrase. It must be typed at gpg's own prompt; `--passphrase` on the command line does not cache it.
+
+   ```bash
+   export GPG_TTY=$(tty)
+   gpg -q -d ~/.zdlra/zdlra01_root.gpg >/dev/null && echo cached
+   ```
+
+   During the run, `gpg --batch` then decrypts without asking, also after the nodes reboot. If the passphrase is not cached, the ssh login fails, and preflight stops with gpg's message.
+
+5. After the run, make gpg-agent forget the passphrase: `gpgconf --kill gpg-agent`. While it is cached, anyone logged in as the same account could decrypt the file, so keep that window to the run.
+
 
 ## Staging the patches (Windows PC)
 

@@ -2020,12 +2020,34 @@ NOTES["jump/zdlra_patch_run.sh"] = {
         "`state_get KEY` prints KEY's value from the run's state file.",
     "if [[ -n \"$pid\" && \"$pid\" != \"$$\" ]] && kill -0 \"$pid\" 2>/dev/null; then":
         "Another copy of this script (a different pid that is still running) is already looking after this run: stop.",
-    "trap \"rm -f '$f'\" EXIT":
-        "Removes this script's claim on the run when it ends. Double quotes put the file name in now, when the trap is set.",
-    "on() { local n=\"$1\"; shift; ssh \"${SSH_OPTS[@]}\" \"${SSH_USER}@${n}\" \"$@\"; }":
-        "`on <node> <command>` runs a command on that node over ssh with the configured options.",
-    "on_script() { local n=\"$1\"; shift; ssh \"${SSH_OPTS[@]/#-n/-T}\" \"${SSH_USER}@${n}\" \"$@\"; }":
+    "RUN_LOCK=\"$f\"     # removed by on_exit":
+        "Remembers the lock file, so `on_exit` removes this script's claim on the run when the script ends.",
+    "on() { local n=\"$1\"; shift; ssh_master \"$n\" || return 255; ssh \"${SSH_OPTS[@]}\" \"${SSH_USER}@${n}\" \"$@\"; }":
+        "`on <node> <command>` runs a command on that node over ssh with the configured options. With SSH_PASSWORD_CMD set, `ssh_master` first makes sure a connection to the node is open (else 255, ssh's own code for \"could not connect\"), and the ssh goes through it.",
+    "on_script() { local n=\"$1\"; shift; ssh_master \"$n\" || return 255; ssh \"${SSH_OPTS[@]/#-n/-T}\" \"${SSH_USER}@${n}\" \"$@\"; }":
         "The same, but for feeding a script to the node on its input: `${SSH_OPTS[@]/#-n/-T}` swaps the `-n` option (which throws input away) for `-T`.",
+    "[[ -n \"$SSH_PASSWORD_CMD\" ]] || return 0":
+        "No password command set: ssh uses keys, as before, and nothing else here changes.",
+    "SSH_MUX_DIR=\"$(mktemp -d \"${TMPDIR:-/tmp}/zdlra_ssh.XXXXXX\")\"":
+        "A new private folder (mode 700) for the open connections' sockets. A socket lets an ssh use a connection that is already logged in.",
+    "SSH_MUX_OPTS=(-o ControlMaster=no -o \"ControlPath=${SSH_MUX_DIR}/%C\" -o BatchMode=yes)":
+        "Options that send an ssh through the node's open connection (`%C` is a name ssh makes from user, host and port). BatchMode=yes: if no connection is open, fail rather than ask for a password at the terminal.",
+    "ssh \"${SSH_MUX_OPTS[@]}\" -O check \"${SSH_USER}@${n}\" 2>/dev/null && return 0":
+        "`-O check` asks whether a connection to this node is already open. If so, there is nothing to do, and the password command does not run.",
+    "cmd=\"${SSH_PASSWORD_CMD//\\{node\\}/$n}\"; cmd=\"${cmd//\\{zdlra\\}/$ZDLRA}\"":
+        "The password command for this node: `{node}` becomes the node's name and `{zdlra}` the appliance's.",
+    "ZDLRA_SSH_PASSWORD_CMD=\"$cmd\" setsid ssh \\":
+        "Opens the connection. The settings on the line before (SSH_ASKPASS and the rest) apply to this one ssh only: when it asks for the password, ssh runs ssh_askpass.sh, which runs the command. `setsid` takes the terminal away, so older ssh versions use SSH_ASKPASS too, instead of asking you.",
+    "-o ControlMaster=yes -o \"ControlPath=${SSH_MUX_DIR}/%C\" -o ControlPersist=10m \\":
+        "This ssh becomes the node's shared connection, with its socket in SSH_MUX_DIR. ControlPersist keeps it open in the background after its command ends, until 10 minutes go by unused.",
+    "-o BatchMode=no -o NumberOfPasswordPrompts=1 -o ForwardX11=no \\":
+        "Allows the password prompt, and tries the password only once, so a wrong password can't count up failed logins on root.",
+    "[[ -S \"$s\" ]] && ssh -o \"ControlPath=$s\" -O exit \"${SSH_USER}@node\" >/dev/null 2>&1":
+        "`-O exit` closes the open connection behind that socket (`-S` = it is a socket). The host name is required but not used.",
+    "ssh_master \"$NODE\" || die \"Cannot ssh to ${SSH_USER}@${NODE}: $(ssh_error) Continue later: $0 -z $ZDLRA --resume $RUN_ID$(xflag)\"":
+        "With SSH_PASSWORD_CMD, makes sure the patch node's connection is open, so the review below goes through it without a password prompt.",
+    "trap on_exit EXIT":
+        "When the script ends, for any reason, `on_exit` runs: it removes the run's lock and closes the open ssh connections.",
     "IFS=',' read -r -a saved <<<\"$( [[ -z \"$RUN_ID\" ]] || state_get compute_nodes )\"":
         "The compute nodes saved for this run, split at commas into an array (empty for a new run).",
     "on_script \"$1\" \"bash -s -- '$NODE_STAGED_RECORD' '$COMPUTE_FILES_DIR' '$COMPUTE_TMP_DIR'\" <<'REMOTE'":
@@ -2207,6 +2229,17 @@ NOTES['staging/zdlra_stage.sh'] = {
         'Gold images joined with commas, each with the folder put in front: `${gold[*]/#/${dir}/}` adds `${dir}/` to the start of every element.',
 }
 
+
+NOTES['jump/ssh_askpass.sh'] = {
+    "case \"${prompt,,}\" in":
+        "Looks at ssh's prompt in lower case (`,,`): only a password prompt gets an answer.",
+    "pw=\"$(bash -c \"$ZDLRA_SSH_PASSWORD_CMD\" </dev/null)\" \\":
+        "Runs the configured password command and keeps what it prints in a variable of this short-lived helper. It is never written anywhere.",
+    "pw=\"${pw%%$'\\n'*}\"":
+        "Keeps only the first line of the output.",
+    "printf '%s\\n' \"$pw\"":
+        "Hands the password to ssh, which reads this helper's output. printf is built into bash, so the password is never on a command line.",
+}
 
 NOTES['jump/oem_blackout.sh'] = {
     'log()  { local lvl="$1"; shift; printf \'%s [%-5s] %s\\n\' "$(date \'+%F %T\')" "$lvl" "$*" >&2; }':
