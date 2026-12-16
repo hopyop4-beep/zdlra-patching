@@ -819,8 +819,9 @@ step_preflight() {
     local c
     [[ -z "$OEM_JOBS_DIR" || -d "$OEM_JOBS_DIR" ]] || die "OEM_JOBS_DIR not found: $OEM_JOBS_DIR"
     for c in ${OEM_JOBS_SUSPEND_CMD[0]-} ${OEM_JOBS_RESUME_CMD[0]-}; do
-        ( if [[ -n "$OEM_JOBS_DIR" ]]; then cd "$OEM_JOBS_DIR" || exit 1; fi
-          [[ -x "$c" ]] || command -v "$c" >/dev/null 2>&1 )             || die "OEM job command not found or not executable${OEM_JOBS_DIR:+ in $OEM_JOBS_DIR}: $c"
+        # The job script lives in OEM_JOBS_DIR (it is never on PATH), so test the file there.
+        [[ -x "${OEM_JOBS_DIR:-.}/${c#./}" ]] \
+            || die "OEM job command not found or not executable: ${OEM_JOBS_DIR:-.}/${c#./}"
     done
     if [[ "${OEM_JOBS_SUSPEND_CMD[*]-} ${OEM_JOBS_RESUME_CMD[*]-}" == *"{jobs_db}"* ]]; then
         [[ -n "${OEM_JOBS_DB[$ZDLRA]:-}" ]]             || die "OEM_JOBS_DB[$ZDLRA] is not set in $CONFIG_FILE: the name the OEM jobs script uses for $ZDLRA (for example RA1GF2)."
