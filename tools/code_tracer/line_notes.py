@@ -1989,8 +1989,8 @@ NOTES["jump/zdlra_patch_run.sh"] = {
         "The appliance's db value for the OEM jobs script, from the `OEM_JOBS_DB` table; the appliance name if it isn't set.",
     "for a in \"$@\"; do a=\"${a//\\{zdlra\\}/$ZDLRA}\"; printf '%s\\n' \"${a//\\{jobs_db\\}/$db}\"; done":
         "Replaces `{zdlra}` and `{jobs_db}` in each word of the command and prints the words one per line, for `mapfile`.",
-    "[[ -x \"${OEM_JOBS_DIR:-.}/${c#./}\" ]]":
-        "Is the job command an executable file in OEM_JOBS_DIR? `${OEM_JOBS_DIR:-.}` is the folder (the current one if unset) and `${c#./}` drops a leading `./` from the command, so `./sr_jobs_new.ksh` and `sr_jobs_new.ksh` both become `<dir>/sr_jobs_new.ksh`.",
+    "( if [[ -n \"$OEM_JOBS_DIR\" ]]; then cd \"$OEM_JOBS_DIR\" || exit 1; fi; [[ -x \"$c\" ]] )":
+        "In a subshell `( ... )`, so the cd doesn't change the script's own folder: goes into OEM_JOBS_DIR (if set) and checks that the job command is an executable file there. A full path like `/u01/jobs/sr_jobs_new.ksh` works too, since `-x` on a full path ignores the folder.",
     "info \"[dry-run] $label OEM jobs: ${OEM_JOBS_DIR:+cd $OEM_JOBS_DIR && }${cmd[*]}\"":
         "`${X:+text}` adds `cd <dir> && ` only when OEM_JOBS_DIR is set.",
     "mapfile -t found < <(find \"$dir\" -maxdepth 1 -type f -name \"$pattern\" -newer \"$marker\" 2>/dev/null)":
