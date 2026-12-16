@@ -242,7 +242,7 @@ Each pass works like this:
 - **Nothing can cut it short:** each `patchmgr` runs detached on its node, with its own log and exit-status file there. The jump server only starts it and checks on it over SSH, through the reboots.
 - **Picking up:** if the jump-server script stops (Ctrl-C, a dropped session), `--watch <run id>` continues the pass where it was. It skips finished passes, waits for a `patchmgr` that's still running rather than starting another, and starts a failed step again once you've fixed the problem.
 
-`jump/oem_blackout.sh start|status|stop -z <appliance>` also works on its own. The jump server needs root SSH access to the node without a password. The OS user running the scripts needs `emcli` access, either logged in already or through `EM_USER`. `jump/zdlra_jump.conf` is in `.gitignore`.
+`jump/oem_blackout.sh start|status|stop -z <appliance>` also works on its own. The jump server needs root SSH access to the compute nodes: with an SSH key, or, if `SSH_PASSWORD_CMD` is set in `jump/zdlra_jump.conf`, with the password that command prints (for example a CyberArk script; `{node}` and `{zdlra}` are filled in). The command runs only when ssh asks for the password, through `jump/ssh_askpass.sh`, so the password is never on a command line, in a file or in a log. One connection per node is kept open for the run, so the command runs once per node and again after a reboot. The nodes must allow root to log in with a password, and their host keys must already be in `~/.ssh/known_hosts`. The OS user running the scripts needs `emcli` access, either logged in already or through `EM_USER`. `jump/zdlra_jump.conf` is in `.gitignore`.
 
 ## Staging the patches (Windows PC)
 

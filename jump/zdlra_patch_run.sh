@@ -94,6 +94,12 @@ OEM_JOBS_FAIL_RE='zdlra db values must be|ksh -z <zdlra db>'
 # resume, {jobs_db} as above). Empty = only run the command itself.
 OEM_JOBS_GENERATED='{jobs_db}_{action}_job_*.ksh'
 SSH_OPTS=(-n -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30)   # -n: never read this terminal
+# Command that prints the root password for a node (e.g. the CyberArk script), {node}
+# and {zdlra} filled in. Empty = ssh with keys, as before. See ssh_master.
+SSH_PASSWORD_CMD=""
+SSH_MUX_DIR=""        # set by ssh_password_setup: where the open connections' sockets are
+SSH_MUX_OPTS=()       # ssh options that go through those open connections
+RUN_LOCK=""
 
 # Compute nodes (the "compute" phase, run from here). Paths are on the compute nodes.
 NODE_STAGED_RECORD="/radump/patches/ZDLRA_STAGED.txt"
@@ -385,8 +391,12 @@ take_run_lock() {
         die "Another zdlra_patch_run.sh (pid $pid) is already handling run $RUN_ID. If you can't reach it, stop it first."
     fi
     echo $$ > "$f"
-    # shellcheck disable=SC2064
-    trap "rm -f '$f'" EXIT
+    RUN_LOCK="$f"     # removed by on_exit
+}
+
+on_exit() {
+    [[ -z "$RUN_LOCK" ]] || rm -f "$RUN_LOCK"
+    ssh_close_all
 }
 
 # Save how this run was started, for picking it up later.
@@ -426,9 +436,68 @@ load_run_settings() {
 run_log_dir() { local d="${LOG_DIR}/${ZDLRA}_${RUN_ID}"; mkdir -p "$d"; echo "$d"; }
 
 # ssh to a named compute node (not just the patch node).
-on() { local n="$1"; shift; ssh "${SSH_OPTS[@]}" "${SSH_USER}@${n}" "$@"; }
+on() { local n="$1"; shift; ssh_master "$n" || return 255; ssh "${SSH_OPTS[@]}" "${SSH_USER}@${n}" "$@"; }
 # The same, but feeding a script on stdin (so without -n, which would discard it).
-on_script() { local n="$1"; shift; ssh "${SSH_OPTS[@]/#-n/-T}" "${SSH_USER}@${n}" "$@"; }
+on_script() { local n="$1"; shift; ssh_master "$n" || return 255; ssh "${SSH_OPTS[@]/#-n/-T}" "${SSH_USER}@${n}" "$@"; }
+
+# --- ssh with a password from SSH_PASSWORD_CMD -----------------------------------
+# With SSH_PASSWORD_CMD empty, nothing here does anything: ssh uses keys, as before.
+# Otherwise the password never appears on a command line, in a file or in a log:
+#  - ssh_master opens one connection per node and keeps it open (ControlMaster). When
+#    ssh asks for the password, it runs ssh_askpass.sh (SSH_ASKPASS), which runs
+#    SSH_PASSWORD_CMD and gives ssh the first line it prints. Nothing stores it.
+#  - Every other ssh to that node goes through the open connection, so it needs no
+#    password, and SSH_PASSWORD_CMD runs once per node, and again only after a reboot
+#    has closed the connection.
+#  - The connections are closed when this script ends (on_exit), or by themselves
+#    after 10 minutes unused if it is killed.
+ssh_password_setup() {
+    [[ -n "$SSH_PASSWORD_CMD" ]] || return 0
+    [[ -x "${SCRIPT_DIR}/ssh_askpass.sh" ]] || die "SSH_PASSWORD_CMD is set, but ${SCRIPT_DIR}/ssh_askpass.sh is missing or not executable (chmod +x it)."
+    command -v setsid >/dev/null 2>&1 || die "SSH_PASSWORD_CMD is set, but setsid is not installed here."
+    # Only this user can reach the sockets (mktemp -d makes the folder mode 700).
+    SSH_MUX_DIR="$(mktemp -d "${TMPDIR:-/tmp}/zdlra_ssh.XXXXXX")"
+    SSH_MUX_OPTS=(-o ControlMaster=no -o "ControlPath=${SSH_MUX_DIR}/%C" -o BatchMode=yes)
+    SSH_OPTS+=("${SSH_MUX_OPTS[@]}")
+}
+
+# Make sure a connection to node $1 is open (does nothing without SSH_PASSWORD_CMD).
+# Returns non-zero if it can't be opened; ssh_error says why.
+ssh_master() {
+    [[ -n "$SSH_MUX_DIR" ]] || return 0
+    local n="$1" cmd
+    [[ "$n" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || { echo "bad node name: $n" > "${SSH_MUX_DIR}/last.err"; return 1; }
+    ssh "${SSH_MUX_OPTS[@]}" -O check "${SSH_USER}@${n}" 2>/dev/null && return 0
+    cmd="${SSH_PASSWORD_CMD//\{node\}/$n}"; cmd="${cmd//\{zdlra\}/$ZDLRA}"
+    # setsid: without a terminal, older ssh versions also use SSH_ASKPASS
+    # (SSH_ASKPASS_REQUIRE=force does the same from OpenSSH 8.4 on). From a script,
+    # setsid runs ssh in its own place, so its exit status is ssh's.
+    # The connection runs "true", then stays open in the background (ControlPersist).
+    # Its messages go to a file, never to a pipe this script reads.
+    SSH_ASKPASS="${SCRIPT_DIR}/ssh_askpass.sh" SSH_ASKPASS_REQUIRE=force DISPLAY="${DISPLAY:-:0}" \
+    ZDLRA_SSH_PASSWORD_CMD="$cmd" setsid ssh \
+        -o ControlMaster=yes -o "ControlPath=${SSH_MUX_DIR}/%C" -o ControlPersist=10m \
+        -o BatchMode=no -o NumberOfPasswordPrompts=1 -o ForwardX11=no \
+        -o ConnectTimeout=15 -o ServerAliveInterval=30 \
+        "${SSH_USER}@${n}" true </dev/null >/dev/null 2>"${SSH_MUX_DIR}/last.err"
+}
+
+# Why the last connection could not be opened (empty without SSH_PASSWORD_CMD).
+ssh_error() {
+    [[ -n "$SSH_MUX_DIR" && -s "${SSH_MUX_DIR}/last.err" ]] || return 0
+    grep -v '^Warning: Permanently added' "${SSH_MUX_DIR}/last.err" | tail -3 | tr '\n' ' '
+}
+
+# Close the open connections.
+ssh_close_all() {
+    [[ -n "$SSH_MUX_DIR" && -d "$SSH_MUX_DIR" ]] || return 0
+    local s
+    for s in "$SSH_MUX_DIR"/*; do
+        [[ -S "$s" ]] && ssh -o "ControlPath=$s" -O exit "${SSH_USER}@node" >/dev/null 2>&1
+    done
+    rm -rf "$SSH_MUX_DIR"
+    return 0
+}
 
 # ---------------------------------------------------------------------------
 # Compute nodes
@@ -807,7 +876,11 @@ step_compute() {
 step_preflight() {
     info "== preflight =="
     info "Appliance $ZDLRA, patch node $NODE, dry run: $DRY_RUN"
-    on_node true || die "Cannot ssh to ${SSH_USER}@${NODE} without a password."
+    if [[ -n "$SSH_PASSWORD_CMD" ]]; then
+        on_node true || die "Cannot ssh to ${SSH_USER}@${NODE} with the password from SSH_PASSWORD_CMD: $(ssh_error)"
+    else
+        on_node true || die "Cannot ssh to ${SSH_USER}@${NODE} without a password."
+    fi
     on_node "[ -x '$REMOTE_SCRIPT' ] && [ -f '$REMOTE_CONFIG' ]" \
         || die "${NODE}: $REMOTE_SCRIPT or $REMOTE_CONFIG not found."
     on_node "command -v '$NODE_SCREEN' >/dev/null 2>&1" \
@@ -1053,7 +1126,9 @@ step_approve() {
     esac
     info "== approve (on $NODE) =="
     # -t gives the remote script a terminal for the review and the APPROVE prompt.
-    ssh -t -o ConnectTimeout=15 "${SSH_USER}@${NODE}" "$(remote_cmd --approve --run-id "$RUN_ID")" \
+    # With SSH_PASSWORD_CMD, this goes through the node's open connection.
+    ssh_master "$NODE" || die "Cannot ssh to ${SSH_USER}@${NODE}: $(ssh_error) Continue later: $0 -z $ZDLRA --resume $RUN_ID$(xflag)"
+    ssh -t -o ConnectTimeout=15 ${SSH_MUX_OPTS[@]+"${SSH_MUX_OPTS[@]}"} "${SSH_USER}@${NODE}" "$(remote_cmd --approve --run-id "$RUN_ID")" \
         || die "Precheck not approved. Nothing was changed and no blackout was created. Continue later: $0 -z $ZDLRA --resume $RUN_ID$(xflag)"
     info "Precheck approved in run $RUN_ID"
 }
@@ -1182,6 +1257,8 @@ main() {
     load_config
     pick_node
     trap on_interrupt INT
+    trap on_exit EXIT
+    ssh_password_setup
 
     local stage="before"
     if [[ -n "$WATCH_RUN_ID" || -n "$CONTINUE_RUN_ID" ]]; then
