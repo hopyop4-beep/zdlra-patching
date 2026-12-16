@@ -68,6 +68,11 @@ SSH_USER="root"
 # Run the command by hand once to check that it prints only the password.
 SSH_PASSWORD_CMD=""
 #SSH_PASSWORD_CMD='/path/to/cyberark_script <arguments for the root account of {node}>'
+#
+# Where there is no CyberArk (the cleanroom), keep the password in a gpg-encrypted file
+# instead, one per appliance, and let gpg decrypt it with the passphrase gpg-agent has
+# cached (README, "Root password from an encrypted file"):
+#SSH_PASSWORD_CMD='gpg -q --batch -d ~/.zdlra/{zdlra}_root.gpg'
 
 # Where zdlra_patch.sh and its config live on the compute node.
 REMOTE_SCRIPT="/root/zdlra-patching/zdlra_patch.sh"
