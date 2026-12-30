@@ -1962,6 +1962,8 @@ NOTES["zdlra_patch.sh"].update({
 
 
 NOTES["jump/zdlra_patch_run.sh"] = {
+    "if [[ \"$p\" == postcheck || \"$p\" == resume || \"$p\" == report ]] && has_compute && (( ! compute_seen )); then":
+        "True when the list reaches postcheck, resume or report, compute is somewhere in the list, but the loop hasn't passed it yet: so compute comes too late.",
     "usage() { awk 'NR > 2 && /^#/ { sub(/^# ?/, \"\"); print; next } NR > 2 { exit }' \"$0\"; }":
         "Prints the help from this script's opening comment: from line 3, each `#` line with the `# ` removed, stopping at the first non-comment line.",
     "[[ \"$ZDLRA\" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || die \"Bad appliance name: $ZDLRA\"":

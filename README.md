@@ -224,7 +224,7 @@ While the precheck is being watched, its status goes through these stages: `pre-
 
 ### Compute nodes
 
-The order in the window is: RA upgrade, cells, compute, switches. `compute` in the phase list marks where the compute nodes are upgraded. It runs from the jump server, because the first node reboots during its own upgrade:
+The order in the window is: RA upgrade, cells, compute, switches. `compute` in the phase list marks where the compute nodes are upgraded, and must come before `postcheck`, `resume` and `report`; the script refuses any other list before the precheck starts. It runs from the jump server, because the first node reboots during its own upgrade:
 
 | Pass | `patchmgr` runs on | `db_nodes` file (written for this run) | Reboots |
 |---|---|---|---|

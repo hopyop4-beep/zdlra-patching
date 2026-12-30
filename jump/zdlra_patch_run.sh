@@ -44,7 +44,8 @@
 #   -x, --execute           real run: patch for real and create/end the blackout
 #                           (default is dry run on the node and no blackout)
 #   -p, --phases LIST       phases after precheck (default: all of them); "compute"
-#                           marks where the compute nodes are upgraded from here
+#                           marks where the compute nodes are upgraded from here,
+#                           and must come before postcheck, resume and report
 #   -r, --resume RUN_ID     pick up a run whose precheck is running, finished or approved
 #   -w, --watch RUN_ID      watch a run whose patch phases are already going
 #       --continue RUN_ID   like --watch, for a run that failed: once the problem is
@@ -906,18 +907,23 @@ step_preflight() {
 # Check the phase list against the node's, before anything has started: a typo must not
 # wait until after the blackout and the OEM job suspend. "compute" runs from here.
 check_phase_list() {
-    local known p last=-1 i found node_phases=0
+    local known p last=-1 i found node_phases=0 compute_seen=0
     known="$(on_node "$REMOTE_SCRIPT -c $REMOTE_CONFIG --list-phases" 2>/dev/null)" \
         || die "${NODE}: could not read the phase list from $REMOTE_SCRIPT."
     local names=()
     mapfile -t names <<<"$known"
     [[ -n "$(xargs <<<"$PHASES")" ]] || die "The phase list is empty."
     for p in $PHASES; do
-        [[ "$p" != compute ]] || continue
+        [[ "$p" != compute ]] || { compute_seen=1; continue; }
         found=-1
         for i in "${!names[@]}"; do [[ "${names[$i]}" != "$p" ]] || found=$i; done
         (( found >= 0 )) || die "Unknown phase in the list: $p. Phases: compute ${names[*]}"
-        (( found > last )) || die "Phases must be listed once each, in this order: ${names[*]} (and compute anywhere). Got: $PHASES"
+        (( found > last )) || die "Phases must be listed once each, in this order: ${names[*]} (and compute before postcheck, resume and report). Got: $PHASES"
+        # postcheck expects upgraded compute nodes, and the replication that resume turns
+        # back on must not meet their reboots.
+        if [[ "$p" == postcheck || "$p" == resume || "$p" == report ]] && has_compute && (( ! compute_seen )); then
+            die "compute must come before $p in the phase list. Got: $PHASES"
+        fi
         last=$found
         node_phases=1
     done
