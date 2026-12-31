@@ -276,6 +276,7 @@ S = {
     "jump:CONTINUE_RUN_ID": 'The failed run picked up with --continue, once the problem is fixed.',
     "jump:KEEP_BLACKOUT": '1 = leave the blackout on and the OEM jobs suspended when the run completes (--keep-blackout). Saved with the run.',
     "jump:PHASES_GIVEN": '1 when -p was given, so a resumed run can tell a phase list typed now from the default one.',
+    "jump:extra": 'Words typed right after the -p value, outside its quotes. Anything here stops the run with a reminder about the quotes.',
     "jump:ACCEPT_WARNINGS": '1 = accept the warnings a compute patchmgr stopped on (--accept-warnings, with --watch).',
     "jump:JOBS_RESUME_PROBLEM": 'Empty, or why the OEM jobs could not be resumed, so the final report can tell you to resume them by hand.',
     "jump:SSH_USER": 'The user ssh logs in to the nodes as (root).',
