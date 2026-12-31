@@ -150,11 +150,18 @@ die()  {
 usage() { awk 'NR > 2 && /^#/ { sub(/^# ?/, ""); print; next } NR > 2 { exit }' "$0"; }
 
 parse_args() {
+    local extra
     while (( $# )); do
         case "$1" in
             -z|--zdlra)      ZDLRA="$2"; shift 2 ;;
             -x|--execute)    DRY_RUN=0; shift ;;
-            -p|--phases)     PHASES="$2"; PHASES_GIVEN=1; shift 2 ;;
+            -p|--phases)
+                PHASES="$2"; PHASES_GIVEN=1; shift 2
+                # Loose words right after the value are most likely phases, typed without quotes.
+                extra=""
+                while (( $# )) && [[ "$1" != -* ]]; do extra+=" $1"; shift; done
+                [[ -z "$extra" ]] || die "Forgot the quotes around the phases? Use: -p \"$PHASES$extra\""
+                ;;
             -r|--resume)     RESUME_RUN_ID="$2"; shift 2 ;;
             -w|--watch)      WATCH_RUN_ID="$2"; shift 2 ;;
             --continue)      CONTINUE_RUN_ID="$2"; shift 2 ;;
